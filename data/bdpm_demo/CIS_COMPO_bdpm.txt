@@ -1,0 +1,5 @@
+60000001	comprimé	1	PARACÉTAMOL	1000 mg	un comprimé	SA	1	
+60000002	gélule	1	AMOXICILLINE	500 mg	un gélule	SA	1	
+60000003	comprimé pelliculé	1	IBUPROFÈNE	400 mg	un comprimé pelliculé	SA	1	
+60000004	comprimé pelliculé	1	CHLORHYDRATE DE METFORMINE	850 mg	un comprimé pelliculé	SA	1	
+60000004	comprimé pelliculé	2	METFORMINE	662,9 mg	un comprimé pelliculé	FT	1	

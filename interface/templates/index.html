@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titre %}MediScan · Lancement{% endblock %}
+{% block contenu %}
+<div id="pluie" aria-hidden="true"></div>
+<div class="grille">
+  <section class="carte">
+    <h2>Ordonnance</h2>
+    <label class="depot" id="depot">
+      <input type="file" id="fichier-ordonnance" accept=".json,.csv">
+      <strong>Importer une ordonnance</strong><br>
+      <span class="doux">JSON ou CSV · cliquer ou déposer le fichier ici</span>
+    </label>
+    <p id="erreur-ordonnance" class="erreur" hidden></p>
+    <div id="ordonnance" hidden>
+      <p><strong id="ordonnance-patient"></strong> <span class="doux" id="ordonnance-info"></span></p>
+      <ul class="lignes-ordonnance" id="ordonnance-lignes"></ul>
+      <button class="bouton lien" id="retirer-ordonnance">Retirer l'ordonnance</button>
+    </div>
+    <p class="doux" id="sans-ordonnance">Sans ordonnance, les médicaments sont lus mais pas comparés.</p>
+  </section>
+
+  <section class="carte">
+    <h2>Acquisition</h2>
+    <div class="commandes">
+      <button class="bouton bouton-lancer" id="lancer">Lancer</button>
+      <button class="bouton bouton-arret" id="arret" title="Arrêt d'urgence">ARRÊT<br>D'URGENCE</button>
+    </div>
+    <div class="statut">
+      <div class="etat" id="etat">Prêt</div>
+      <div class="doux" id="message"></div>
+      <p id="lien-rapport" hidden><a class="bouton secondaire" href="#">Voir le rapport</a></p>
+    </div>
+    <ol class="progression" id="progression"></ol>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>const ETATS = {{ ETATS | tojson }};</script>
+<script src="{{ url_for('static', filename='js/lancement.js') }}"></script>
+{% endblock %}

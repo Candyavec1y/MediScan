@@ -1,0 +1,10 @@
+{
+  "patient": "Patient Démo",
+  "date": "2026-12-14",
+  "prescripteur": "Dr Exemple",
+  "lignes": [
+    {"nom": "Paracétamol", "substance": "paracétamol", "dosage": "1000 mg", "quantite": 1},
+    {"nom": "Amoxicilline", "substance": "amoxicilline", "dosage": "500 mg", "quantite": 1},
+    {"nom": "Metformine", "substance": "metformine", "dosage": "850 mg", "quantite": 1}
+  ]
+}

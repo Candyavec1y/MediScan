@@ -1,0 +1,30 @@
+/* Thème MediScan : toutes les valeurs de style sont ici (voir THEME.md).
+   Changer une couleur ou une police = changer une variable. */
+:root {
+  /* Polices */
+  --police-titres: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --police-corps: "Inter", "Segoe UI", system-ui, sans-serif;
+  --police-code: "JetBrains Mono", "Consolas", ui-monospace, monospace;
+
+  /* Couleurs de base */
+  --encre: #14213d;          /* texte principal, en-tête */
+  --texte-doux: #5b6b7f;     /* texte secondaire */
+  --fond: #f4f6f8;           /* fond de page */
+  --surface: #ffffff;        /* cartes */
+  --bordure: #dde3ea;
+  --primaire: #0f7c78;       /* actions principales (bouton Lancer) */
+  --primaire-fonce: #0b5f5c;
+  --primaire-clair: #e3f2f1;
+
+  /* Niveaux d'urgence : couleur forte (bord, pastille) + fond clair */
+  --critique: #c8323c;   --critique-fond: #fdecee;
+  --majeur: #e07b1f;     --majeur-fond: #fff2e5;
+  --a-verifier: #d9a800; --a-verifier-fond: #fff8db;
+  --conforme: #2e8b57;   --conforme-fond: #e8f5ee;
+
+  /* Formes */
+  --rayon: 12px;
+  --rayon-petit: 6px;
+  --ombre: 0 1px 2px rgba(20, 33, 61, .06), 0 4px 16px rgba(20, 33, 61, .06);
+  --espace: 1rem;
+}

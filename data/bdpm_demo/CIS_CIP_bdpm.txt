@@ -1,0 +1,4 @@
+60000001	0000001	boîte de 30 comprimé(s)	Présentation active	Déclaration de commercialisation	01/01/2020	3400999000011	oui	65%				
+60000002	0000002	boîte de 30 gélule(s)	Présentation active	Déclaration de commercialisation	01/01/2020	3400999000028	oui	65%				
+60000003	0000003	boîte de 30 comprimé pelliculé(s)	Présentation active	Déclaration de commercialisation	01/01/2020	3400999000035	oui	65%				
+60000004	0000004	boîte de 30 comprimé pelliculé(s)	Présentation active	Déclaration de commercialisation	01/01/2020	3400999000042	oui	65%				

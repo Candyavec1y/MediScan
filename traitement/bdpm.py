@@ -1,0 +1,185 @@
+"""Étape 6 : identification du médicament dans la Base de Données Publique des Médicaments.
+
+Fichiers utilisés (séparés par des tabulations, sans en-tête) :
+  CIS_bdpm.txt        : CIS, dénomination, forme, voies, ...
+  CIS_CIP_bdpm.txt    : CIS, CIP7, libellé de présentation, ..., CIP13 (colonne 7)
+  CIS_COMPO_bdpm.txt  : CIS, élément, code substance, substance, dosage, référence,
+                        nature (SA = substance active, FT = fraction thérapeutique), n° de liaison
+Selon les fichiers, l'encodage est UTF-8 ou Windows-1252 : on essaie les deux.
+"""
+import logging
+import re
+from collections import defaultdict
+from pathlib import Path
+
+from .normalisation import dosage_canonique, extraire_dosages, normaliser
+
+log = logging.getLogger(__name__)
+
+FICHIERS = ("CIS_bdpm.txt", "CIS_CIP_bdpm.txt", "CIS_COMPO_bdpm.txt")
+
+
+def _lire_tsv(chemin: Path) -> list[list[str]]:
+    brut = chemin.read_bytes()
+    try:
+        texte = brut.decode("utf-8")
+    except UnicodeDecodeError:
+        texte = brut.decode("cp1252", errors="replace")
+    return [ligne.split("\t") for ligne in texte.splitlines() if ligne.strip()]
+
+
+def nom_court(denomination: str) -> str:
+    """« DOLIPRANE 1000 mg, comprimé » -> « DOLIPRANE »."""
+    nom = normaliser(denomination).split(",")[0]
+    nom = re.split(r"\s\d", nom)[0]
+    return nom.strip()
+
+
+class BDPM:
+    def __init__(self, dossier: Path):
+        self.dossier = Path(dossier)
+        self.denominations: dict[str, str] = {}          # CIS -> dénomination
+        self.cip13_vers_cis: dict[str, str] = {}
+        self.compositions: dict[str, list[dict]] = {}    # CIS -> [{substance, dosage}]
+        self.par_nom_court: dict[str, list[str]] = defaultdict(list)
+        self.chargee = False
+        self._vocabulaire = None
+        self._charger()
+
+    @classmethod
+    def depuis_config(cls):
+        import config
+
+        for dossier in (config.DOSSIER_BDPM, config.DOSSIER_BDPM_DEMO):
+            if all((dossier / f).exists() for f in FICHIERS):
+                if dossier == config.DOSSIER_BDPM_DEMO:
+                    log.warning("BDPM complète absente : utilisation de la mini-BDPM de démonstration.")
+                return cls(dossier)
+        log.warning("Aucune BDPM trouvée : lancer outils/telecharger_bdpm.py")
+        return cls(config.DOSSIER_BDPM)
+
+    def _charger(self):
+        if not all((self.dossier / f).exists() for f in FICHIERS):
+            return
+        for colonnes in _lire_tsv(self.dossier / "CIS_bdpm.txt"):
+            if len(colonnes) >= 2:
+                cis, denomination = colonnes[0].strip(), colonnes[1].strip()
+                self.denominations[cis] = denomination
+                self.par_nom_court[nom_court(denomination)].append(cis)
+
+        for colonnes in _lire_tsv(self.dossier / "CIS_CIP_bdpm.txt"):
+            if len(colonnes) >= 7:
+                self.cip13_vers_cis[colonnes[6].strip()] = colonnes[0].strip()
+
+        # Pour chaque liaison SA/FT, on préfère le nom de la fraction thérapeutique
+        # (« METFORMINE » plutôt que « CHLORHYDRATE DE METFORMINE »).
+        liaisons = defaultdict(dict)
+        for colonnes in _lire_tsv(self.dossier / "CIS_COMPO_bdpm.txt"):
+            if len(colonnes) >= 8:
+                cis, nature, liaison = colonnes[0].strip(), colonnes[6].strip(), colonnes[7].strip()
+                liaisons[(cis, liaison)][nature] = {
+                    "substance": colonnes[3].strip(),
+                    "dosage": colonnes[4].strip(),
+                }
+        for (cis, _), natures in liaisons.items():
+            self.compositions.setdefault(cis, []).append(natures.get("FT") or natures.get("SA"))
+
+        self.chargee = bool(self.denominations)
+        log.info("BDPM chargée : %d spécialités, %d présentations", len(self.denominations), len(self.cip13_vers_cis))
+
+    def _indexer(self):
+        """Vocabulaire des mots (2 caractères et plus) des noms courts, pour la recherche approchée.
+        Les mots courts comptent : « PARACETAMOL EG » ne doit pas valoir « PARACETAMOL » si « EG » n'est pas lu."""
+        mots_des_noms = {nom: re.findall(r"[A-Z0-9]{2,}", nom) for nom in self.par_nom_court if len(nom) >= 4}
+        self._vocabulaire = sorted({m for mots in mots_des_noms.values() for m in mots})
+        position = {m: i for i, m in enumerate(self._vocabulaire)}
+        self._mots_des_noms = {nom: [position[m] for m in mots] for nom, mots in mots_des_noms.items() if mots}
+
+    # ------------------------------------------------------------------
+    def fiche(self, cis: str, cip13: str = "") -> dict:
+        compo = self.compositions.get(cis, [])
+        nom = self.denominations.get(cis, "")
+        # Le dosage affiché sur la boîte (et prescrit) est celui de la dénomination :
+        # « METFORMINE 850 mg » alors que la fraction thérapeutique vaut 662,9 mg.
+        dosage = " + ".join(extraire_dosages(nom)) or " + ".join(c["dosage"] for c in compo)
+        return {
+            "cis": cis,
+            "cip13": cip13,
+            "nom": nom,
+            "substance": " + ".join(c["substance"] for c in compo),
+            "dosage": dosage,
+        }
+
+    def par_cip13(self, cip13: str) -> dict | None:
+        cis = self.cip13_vers_cis.get(cip13)
+        return self.fiche(cis, cip13) if cis else None
+
+    def par_texte(self, lignes: list[str], dosages_lus: list[str], seuil: int = 80) -> dict | None:
+        """Recherche approchée du nom (rapidfuzz), puis départage par le dosage lu.
+
+        Renvoie la fiche avec "score" (0-1) et "ambigu" (plusieurs candidats possibles),
+        ou None si aucun nom ne dépasse le seuil.
+        """
+        if not self.par_nom_court or not lignes:
+            return None
+        from rapidfuzz import fuzz, process
+
+        # On compare mot à mot : chaque mot du nom est rapproché du mot lu le plus proche.
+        # « AMOXICILINE DEM0 » donne ainsi (96 + 75) / 2 pour « AMOXICILLINE DEMO ».
+        mots_lus = sorted(set(re.findall(r"[A-Z0-9]{2,}", normaliser(" ".join(lignes)))))
+        if not mots_lus:
+            return None
+        if self._vocabulaire is None:
+            self._indexer()
+        meilleur_par_mot = process.cdist(mots_lus, self._vocabulaire, scorer=fuzz.ratio).max(axis=0)
+
+        trouves = []
+        for nom, indices in self._mots_des_noms.items():
+            # Moyenne pondérée par la longueur des mots : « METFORMINE » compte plus que « LAB »
+            poids = [len(self._vocabulaire[i]) for i in indices]
+            score = sum(meilleur_par_mot[i] * p for i, p in zip(indices, poids)) / sum(poids)
+            if score >= seuil:
+                trouves.append((nom, float(score)))
+        if not trouves:
+            return None
+
+        lus = {d for dosage in dosages_lus for d in dosage_canonique(dosage)}
+
+        def dosage_present(nom):
+            return any(dosage_canonique(self.denominations[cis]) & lus for cis in self.par_nom_court[nom])
+
+        # Priorité aux noms qui existent au dosage lu, puis au meilleur score ; à score égal,
+        # le nom le plus long est le plus précis (« AMOXICILLINE BIOGARAN » > « AMOXICILLINE »).
+        nom, score = max(trouves, key=lambda t: (bool(lus) and dosage_present(t[0]), round(t[1]), len(t[0])))
+        candidats = sorted(self.par_nom_court[nom])
+
+        remarque = ""
+        if lus:
+            canons = {cis: dosage_canonique(self.denominations[cis]) for cis in candidats}
+            # D'abord les présentations dont tous les dosages ont été lus (« 500 mg » plutôt
+            # que « 500 mg/5 ml »), sinon celles qui en partagent au moins un.
+            retenus = ([cis for cis in candidats if canons[cis] and canons[cis] <= lus]
+                       or [cis for cis in candidats if canons[cis] & lus])
+            if retenus:
+                candidats = retenus
+            else:
+                remarque = f"dosage lu ({', '.join(dosages_lus[:3])}) inconnu de la BDPM pour {nom}"
+
+        fiches = [self.fiche(cis) for cis in candidats]
+        substances = {f["substance"] for f in fiches}
+        dosages = {f["dosage"] for f in fiches}
+        unique = len(fiches) == 1
+        # Plusieurs formes (comprimé, gélule…) d'une même substance au même dosage ne sont pas
+        # une ambiguïté ; des substances ou des dosages différents en sont une : on laisse
+        # alors le champ vide plutôt que de deviner.
+        ambigu = len(substances) > 1 or len(dosages) > 1 or bool(remarque)
+        return {
+            "cis": fiches[0]["cis"] if unique else "",
+            "cip13": "",
+            "nom": fiches[0]["nom"] if unique else nom,
+            "substance": next(iter(substances)) if len(substances) == 1 else "",
+            "dosage": next(iter(dosages)) if len(dosages) == 1 and not remarque else "",
+            "score": round(float(score) / 100, 3),
+            "ambigu": ambigu,
+            "remarque": remarque,
+        }

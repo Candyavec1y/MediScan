@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Données générées par les lancements (locales à chaque poste)
+resultats/*
+!resultats/.gitkeep
+acquisition/photos/*
+!acquisition/photos/demo/
+!acquisition/photos/.gitkeep
+
+# BDPM complète : à télécharger avec outils/telecharger_bdpm.py
+data/bdpm/*
+!data/bdpm/.gitkeep
+
+.DS_Store

@@ -1,0 +1,4 @@
+60000001	PARACETAMOL DEMO 1000 mg, comprimé	comprimé	orale	Autorisation active	Procédure nationale	Commercialisée	01/01/2020			LABORATOIRE DEMO	Non
+60000002	AMOXICILLINE DEMO 500 mg, gélule	gélule	orale	Autorisation active	Procédure nationale	Commercialisée	01/01/2020			LABORATOIRE DEMO	Non
+60000003	IBUPROFENE DEMO 400 mg, comprimé pelliculé	comprimé pelliculé	orale	Autorisation active	Procédure nationale	Commercialisée	01/01/2020			LABORATOIRE DEMO	Non
+60000004	METFORMINE DEMO 850 mg, comprimé pelliculé	comprimé pelliculé	orale	Autorisation active	Procédure nationale	Commercialisée	01/01/2020			LABORATOIRE DEMO	Non

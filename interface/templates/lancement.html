@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block titre %}MediScan · Lancement {{ l.id }}{% endblock %}
+{% block contenu %}
+{% set r = l.rapport or {} %}
+{% set o = l.ordonnance %}
+<h1>Lancement du {{ (l.debut or '').replace('T', ' à ') }}</h1>
+<p class="doux">
+  {{ ETATS.get(l.etat, l.etat) }}{% if l.message %} · {{ l.message }}{% endif %}
+  · {{ l.objets | length }} objet(s) · source {{ l.source }}
+  {% if o %} · ordonnance de <strong>{{ o.patient or 'patient non renseigné' }}</strong>{% endif %}
+</p>
+
+{% if r %}
+<div class="bandeau niveau-{{ r.niveau_global }}">
+  <div class="texte">
+    {% if l.validation %}✔ Validé le {{ l.validation.date.replace('T', ' à ') }}
+    {% elif r.validation_bloquee %}Validation bloquée : corriger les anomalies critiques.
+    {% elif not r.avec_ordonnance %}Aucune ordonnance : lecture seule, pas de comparaison.
+    {% elif r.compte.a_verifier %}Contrôle humain demandé avant validation.
+    {% else %}Tout correspond à l'ordonnance.{% endif %}
+  </div>
+  <div class="compteurs">
+    {% for n in ['critique', 'majeur', 'a_verifier', 'conforme'] %}
+      <span class="pastille niveau-{{ n }}">{{ LIBELLES[n] }} : {{ r.compte[n] }}</span>
+    {% endfor %}
+  </div>
+  {% if not l.validation and not r.validation_bloquee and r.avec_ordonnance %}
+    {% if r.compte.a_verifier %}
+    <label><input type="checkbox" id="controle"> J'ai contrôlé les éléments à vérifier</label>
+    {% endif %}
+    <button class="bouton" id="valider">Valider</button>
+  {% endif %}
+</div>
+<p id="erreur-validation" class="erreur" hidden></p>
+
+<section>
+  <h2>Résultat, du plus urgent au moins urgent</h2>
+  {% for e in r.entrees %}
+  <div class="entree niveau-{{ e.niveau }}">
+    <div class="haut">
+      <div>
+        <strong>{% if e.objet %}#{{ e.objet }} · {% endif %}{{ e.titre }}</strong>
+        <div class="doux">{{ e.detail }}</div>
+      </div>
+      <span class="pastille niveau-{{ e.niveau }}">{{ LIBELLES[e.niveau] }}</span>
+    </div>
+    {% if e.problemes %}<ul>{% for p in e.problemes %}<li>{{ p.message }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% else %}
+  <p class="doux">Aucun objet lu.</p>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="carte">
+  <h2>Objets lus</h2>
+  <table>
+    <thead><tr><th>#</th><th>Médicament</th><th>CIP13</th><th>Lot</th><th>Péremption</th><th>Source</th><th>Confiance</th><th>Statut</th><th>Images retenues</th></tr></thead>
+    <tbody>
+    {% for obj in l.objets | sort(attribute='objet') %}
+      <tr>
+        <td>{{ obj.objet }}</td>
+        <td>{{ obj.nom or '—' }}<div class="doux">{{ obj.substance }} {{ obj.dosage }}</div></td>
+        <td class="code">{{ obj.cip13 or '—' }}</td>
+        <td class="code">{{ obj.lot or '—' }}</td>
+        <td class="code">{{ obj.peremption or '—' }}</td>
+        <td>{{ obj.source or '—' }}</td>
+        <td>{{ (obj.confiance * 100) | round | int }} %</td>
+        <td>{{ obj.statut }}</td>
+        <td><div class="vignettes">{% for img in obj.images %}<a href="/photos/{{ l.id }}/{{ img }}" target="_blank"><img src="/photos/{{ l.id }}/{{ img }}" alt="{{ img }}" loading="lazy"></a>{% endfor %}</div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if o %}
+<section class="carte">
+  <h2>Ordonnance</h2>
+  <p class="doux">{{ [o.date, o.prescripteur, o.fichier] | select | join(' · ') }}</p>
+  <table>
+    <thead><tr><th>Ligne</th><th>Nom</th><th>Substance</th><th>Dosage</th><th>Quantité</th></tr></thead>
+    <tbody>
+    {% for li in o.lignes %}
+      <tr><td>{{ li.ligne }}</td><td>{{ li.nom }}</td><td>{{ li.substance }}</td><td>{{ li.dosage }}</td><td>{{ li.quantite }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+const bouton = document.getElementById("valider");
+bouton && bouton.addEventListener("click", async () => {
+  const controle = document.getElementById("controle");
+  const reponse = await fetch("/api/lancement/{{ l.id }}/valider", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ controle_humain: controle ? controle.checked : false }),
+  });
+  if (reponse.ok) return location.reload();
+  const erreur = document.getElementById("erreur-validation");
+  erreur.hidden = false;
+  erreur.textContent = (await reponse.json()).erreur;
+});
+</script>
+{% endblock %}

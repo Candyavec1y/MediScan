@@ -1,0 +1,11 @@
+# Python 3.10 à 3.12 conseillé (PaddlePaddle ne suit pas toujours les dernières versions de Python)
+flask>=3.0
+numpy>=1.24
+opencv-python-headless>=4.8
+zxing-cpp>=2.2
+rapidfuzz>=3.0
+pytest>=8.0
+
+# OCR : lourd (plusieurs centaines de Mo). Sans lui, seul le Datamatrix est lu.
+paddlepaddle>=2.6
+paddleocr>=2.7

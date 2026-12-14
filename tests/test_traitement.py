@@ -1,0 +1,128 @@
+from pathlib import Path
+
+import config
+from traitement.bdpm import BDPM, nom_court
+from traitement.datamatrix import GS, decoder_gs1
+from traitement.extraction import extraire_champs, normaliser_date
+from traitement.fusion import fusionner, voter
+from traitement.normalisation import dosage_canonique, memes_dosages
+
+
+# --- Datamatrix ------------------------------------------------------------
+def test_gs1_format_lisible():
+    d = decoder_gs1("(01)03400955832072(17)270930(10)15A12(21)ABC")
+    assert d == {"cip13": "3400955832072", "peremption": "09/2027", "lot": "15A12", "serie": "ABC"}
+
+
+def test_gs1_format_brut_avec_separateur():
+    d = decoder_gs1("]d20103400955832072172709001015A12" + GS + "21XYZ")
+    assert d["cip13"] == "3400955832072" and d["peremption"] == "09/2027"
+    assert d["lot"] == "15A12" and d["serie"] == "XYZ"
+
+
+def test_gs1_separateur_ecrit_par_zxing3():
+    d = decoder_gs1("0103400955832072172709301015A12<GS>21XYZ")
+    assert d["lot"] == "15A12" and d["serie"] == "XYZ"
+
+
+def test_gs1_invalide_ne_devine_rien():
+    assert decoder_gs1("bonjour") == {"cip13": "", "peremption": "", "lot": "", "serie": ""}
+    assert decoder_gs1("(01)05012345678900(17)271330")["cip13"] == ""   # pas un CIP français
+    assert decoder_gs1("(17)271330")["peremption"] == ""                # mois 13
+
+
+# --- Extraction ------------------------------------------------------------
+def test_normaliser_date():
+    assert normaliser_date("09/2027") == "09/2027"
+    assert normaliser_date("9-27") == "09/2027"
+    assert normaliser_date("2027-09") == "09/2027"
+    assert normaliser_date("30/09/2027") == "09/2027"
+    assert normaliser_date("SEP 2027") == "09/2027"
+    assert normaliser_date("JUIN 2027") == "06/2027"
+    assert normaliser_date("JUIL. 2027") == "07/2027"
+    assert normaliser_date("13/2027") == ""
+    assert normaliser_date("JUI 2027") == ""   # juin ou juillet ? on ne devine pas
+
+
+def test_extraire_lot_et_peremption():
+    champs = extraire_champs([("Doliprane 1000 mg", 0.98), ("Lot : 15A12", 0.95), ("EXP 09/2027", 0.9)])
+    assert champs["lot"] == [("15A12", 0.95)]
+    assert champs["peremption"] == [("09/2027", 0.9)]
+    assert champs["dosage"] == [("1000 mg", 0.98)]
+
+
+def test_extraire_mot_cle_et_valeur_sur_deux_lignes():
+    champs = extraire_champs([("LOT", 0.99), ("15A12", 0.9), ("Pér.", 0.9), ("09-2027", 0.8)])
+    assert ("15A12", 0.9) in champs["lot"]
+    assert ("09/2027", 0.8) in champs["peremption"]
+
+
+def test_extraire_ignore_les_faux_mots_cles():
+    champs = extraire_champs([("LOTION 200 ml", 0.9), ("PILOTE", 0.9)])
+    assert champs["lot"] == []
+
+
+# --- Fusion ----------------------------------------------------------------
+def test_vote_majoritaire():
+    v = voter([("15A12", 0.9), ("15A12", 0.8), ("15AI2", 0.95)])
+    assert v["valeur"] == "15A12" and not v["desaccord"]
+
+
+def test_vote_sans_majorite_est_un_desaccord():
+    v = voter([("15A12", 0.9), ("15AI2", 0.95)])
+    assert v["desaccord"]
+
+
+def test_datamatrix_prioritaire_et_desaccord_signale():
+    dm = [{"cip13": "3400955832072", "lot": "15A12", "peremption": "09/2027", "serie": ""}]
+    ocr = [{"lot": [("15A13", 0.9)], "peremption": [("09/2027", 0.9)], "dosage": []}]
+    f = fusionner(dm, ocr)
+    assert f["lot"]["valeur"] == "15A12" and f["lot"]["source"] == "datamatrix"
+    assert len(f["alertes"]) == 1 and "lot" in f["alertes"][0]
+
+
+def test_champ_illisible_reste_vide():
+    f = fusionner([], [{"lot": [], "peremption": [], "dosage": []}])
+    assert f["lot"]["valeur"] == "" and f["peremption"]["valeur"] == ""
+
+
+# --- Dosages ---------------------------------------------------------------
+def test_dosages_equivalents():
+    assert dosage_canonique("1 g") == dosage_canonique("1000 mg")
+    assert memes_dosages("500 mg", "0,5 g") is True
+    assert memes_dosages("500 mg", "1 g") is False
+    assert memes_dosages("", "1 g") is None
+
+
+# --- BDPM ------------------------------------------------------------------
+def test_nom_court():
+    assert nom_court("DOLIPRANE 1000 mg, comprimé") == "DOLIPRANE"
+    assert nom_court("AMOXICILLINE BIOGARAN 500 mg, gélule") == "AMOXICILLINE BIOGARAN"
+
+
+def test_bdpm_par_cip13():
+    bdpm = BDPM(config.DOSSIER_BDPM_DEMO)
+    fiche = bdpm.par_cip13("3400999000042")
+    assert fiche["nom"].startswith("METFORMINE DEMO")
+    assert fiche["substance"] == "METFORMINE"      # fraction thérapeutique préférée
+    assert fiche["dosage"] == "850 mg"              # dosage de la boîte, pas 662,9 mg
+    assert bdpm.par_cip13("3400000000000") is None
+
+
+def test_bdpm_par_texte_approche():
+    bdpm = BDPM(config.DOSSIER_BDPM_DEMO)
+    fiche = bdpm.par_texte(["Amoxiciline DEM0", "500 mg", "gélules"], ["500 mg"])
+    assert fiche and fiche["cis"] == "60000002" and not fiche["ambigu"]
+    assert bdpm.par_texte(["texte sans rapport"], []) is None
+
+
+def test_bdpm_lit_le_windows_1252(tmp_path: Path):
+    for nom in ("CIS_bdpm.txt", "CIS_CIP_bdpm.txt", "CIS_COMPO_bdpm.txt"):
+        contenu = (config.DOSSIER_BDPM_DEMO / nom).read_text(encoding="utf-8")
+        (tmp_path / nom).write_bytes(contenu.encode("cp1252"))
+    assert BDPM(tmp_path).par_cip13("3400999000011")["substance"] == "PARACÉTAMOL"
+
+
+def test_dosages_en_toutes_lettres():
+    assert dosage_canonique("75 microgrammes") == dosage_canonique("0,075 mg")
+    assert dosage_canonique("1 gramme") == dosage_canonique("1000 mg")
