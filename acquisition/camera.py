@@ -56,14 +56,15 @@ class Source:
 
 
 class SourceSimulation(Source):
-    """Rejoue les dossiers objet_XXX de la démo, au rythme d'une vraie acquisition (accéléré)."""
+    """Rejoue les dossiers objet_XXX de config.DOSSIER_SIMULATION (la démo par défaut),
+    au rythme d'une vraie acquisition (accéléré)."""
 
     ACCELERATION = 6.0
 
     def objets(self):
-        dossiers = sorted(p for p in config.DOSSIER_DEMO.glob("objet_*") if p.is_dir())
+        dossiers = sorted(p for p in config.DOSSIER_SIMULATION.glob("objet_*") if p.is_dir())
         if not dossiers:
-            log.warning("Aucune image de démo : lancer python outils/generer_demo.py")
+            log.warning("Aucun dossier objet_XXX dans %s", config.DOSSIER_SIMULATION)
         for numero, source in enumerate(dossiers[: config.NB_OBJETS_MAX], start=1):
             cible = self.dossier / f"objet_{numero:03d}"
             cible.mkdir(exist_ok=True)

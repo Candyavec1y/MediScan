@@ -9,10 +9,27 @@ def charger(chemin: str | Path) -> np.ndarray | None:
     return cv2.imread(str(chemin), cv2.IMREAD_COLOR)
 
 
-def score_nettete(image: np.ndarray) -> float:
-    """Variance du Laplacien : élevée = image nette, faible = image floue."""
+def score_nettete(image: np.ndarray, taille: int = 1000, grille: int = 8) -> float:
+    """Variance du Laplacien : élevée = image nette, faible = image floue.
+
+    Pour que le score ne dépende ni de la résolution ni de la place occupée par l'objet,
+    on réduit l'image (grand côté = `taille`), on la découpe en grille x grille cases et
+    on garde la moyenne des 10 % de cases les plus détaillées : c'est l'étiquette qui
+    compte, pas le fond uni de la plaque.
+    """
     gris = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
-    return float(cv2.Laplacian(gris, cv2.CV_64F).var())
+    echelle = taille / max(gris.shape)
+    if echelle < 1:
+        gris = cv2.resize(gris, None, fx=echelle, fy=echelle, interpolation=cv2.INTER_AREA)
+    laplacien = cv2.Laplacian(gris, cv2.CV_64F)
+    h, w = laplacien.shape
+    variances = sorted(
+        (laplacien[i * h // grille:(i + 1) * h // grille, j * w // grille:(j + 1) * w // grille].var()
+         for i in range(grille) for j in range(grille)),
+        reverse=True,
+    )
+    meilleures = variances[: max(1, len(variances) // 10)]
+    return float(sum(meilleures) / len(meilleures))
 
 
 def dhash(image: np.ndarray, taille: int = 8) -> np.ndarray:

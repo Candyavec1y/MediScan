@@ -8,8 +8,10 @@ _MOIS = {
     "JUN": 6, "JUIN": 6, "JUIL": 7, "JUL": 7, "AOU": 8, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12,
 }
 
-_MOT_LOT = r"(?<![A-Z])(?:N[°O]?\s*DE\s*LOT|LOT\s*N[°O]|LOT|BATCH)"
-_MOT_EXP = r"(?<![A-Z])(?:EXP(?:IRY)?|PER(?:EMPTION)?|UTILISER\s+AVANT(?:\s+LE)?|USE\s+BY)"
+# Les reflets abîment souvent une lettre du mot-clé (« Lt: », « EP: ») : on accepte ces
+# formes courtes seulement si elles sont suivies de « : » ou « . », pour éviter les faux positifs.
+_MOT_LOT = r"(?<![A-Z])(?:N[°O]?\s*DE\s*LOT|LOT\s*N[°O]|LOT|BATCH|L[O0.]?T(?=\s*[:.]))"
+_MOT_EXP = r"(?<![A-Z])(?:EXP(?:IRY)?|PER(?:EMPTION)?|UTILISER\s+AVANT(?:\s+LE)?|USE\s+BY|E[XK.]?P(?=\s*[:.]))"
 
 MOTIF_LOT = re.compile(_MOT_LOT + r"\s*[:.]?\s*([A-Z0-9][A-Z0-9\-/]{1,19})")
 MOTIF_EXP = re.compile(_MOT_EXP + r"\s*[:.]?\s*([0-9A-Z][0-9A-Z ./\-]{3,12})")

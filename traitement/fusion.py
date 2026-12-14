@@ -54,7 +54,8 @@ def fusionner(lectures_dm: list[dict], lectures_ocr: list[dict]) -> dict:
                 )
         elif vote_ocr["valeur"]:
             resultat[champ] = {"valeur": vote_ocr["valeur"], "source": "ocr", "confiance": vote_ocr["confiance"]}
-            if vote_ocr["desaccord"]:
+            # Une étiquette porte souvent plusieurs dosages (« 10 mg - 2 mL ») : pas un désaccord
+            if vote_ocr["desaccord"] and champ != "dosage":
                 alertes.append(f"{champ} : lectures du texte en désaccord")
         else:
             resultat[champ] = {"valeur": "", "source": "", "confiance": 0.0}

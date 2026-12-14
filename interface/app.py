@@ -2,7 +2,7 @@
 
 Lancer depuis la racine du dépôt :
     python -m interface.app
-puis ouvrir http://127.0.0.1:5000
+puis ouvrir http://127.0.0.1:5050
 """
 import logging
 from pathlib import Path
@@ -94,4 +94,4 @@ def creer_app() -> Flask:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
-    creer_app().run(debug=False, threaded=True)
+    creer_app().run(port=config.PORT, debug=False, threaded=True)

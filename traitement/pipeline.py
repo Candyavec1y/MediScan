@@ -30,7 +30,7 @@ class Traitement:
 
     def __init__(self, bdpm: BDPM | None = None, ocr: MoteurOCR | None = None):
         self.bdpm = bdpm or BDPM.depuis_config()
-        self.ocr = ocr or MoteurOCR(config.LANGUE_OCR)
+        self.ocr = ocr or MoteurOCR(config.LANGUE_OCR, config.TAILLE_MAX_OCR)
 
     def traiter_objet(self, numero: int, chemins: list[Path], racine_images: Path) -> dict:
         # 1. Sélection des images nettes, sans doublon

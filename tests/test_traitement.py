@@ -126,3 +126,37 @@ def test_bdpm_lit_le_windows_1252(tmp_path: Path):
 def test_dosages_en_toutes_lettres():
     assert dosage_canonique("75 microgrammes") == dosage_canonique("0,075 mg")
     assert dosage_canonique("1 gramme") == dosage_canonique("1000 mg")
+
+
+def test_bdpm_prefere_la_presentation_la_plus_precise(tmp_path: Path):
+    lignes = {
+        "CIS_bdpm.txt": "1\tVALIUM 10 mg, comprimé sécable\n2\tVALIUM 10 mg/2 ml, solution injectable\n",
+        "CIS_CIP_bdpm.txt": "",
+        "CIS_COMPO_bdpm.txt": "1\tc\t1\tDIAZÉPAM\t10 mg\tx\tSA\t1\n2\ts\t1\tDIAZÉPAM\t0,50 g\tx\tSA\t1\n",
+    }
+    for nom, contenu in lignes.items():
+        (tmp_path / nom).write_text(contenu, encoding="utf-8")
+    fiche = BDPM(tmp_path).par_texte(["VALIUM", "Diazépam", "10 mg - 2 mL"], ["10 mg", "2 ml"])
+    assert fiche["cis"] == "2" and not fiche["ambigu"]
+
+
+def test_mots_cles_abimes_par_un_reflet():
+    # Lu sur une vraie photo de flacon : « Lot » et « EXP » ont perdu une lettre
+    champs = extraire_champs([("Lt:25052301", 0.99), ("EP:12 2028", 0.99)])
+    assert champs["lot"] == [("25052301", 0.99)]
+    assert champs["peremption"] == [("12/2028", 0.99)]
+    assert extraire_champs([("ALT 25", 0.9), ("STEP 12 2028", 0.9)]) == {"lot": [], "peremption": [], "dosage": []}
+
+
+def test_plusieurs_dosages_lus_ne_sont_pas_un_desaccord():
+    f = fusionner([], [{"lot": [], "peremption": [], "dosage": [("10 mg", 0.98), ("2 ml", 0.99)]}])
+    assert f["alertes"] == []
+
+
+def test_bdpm_nom_d_un_seul_mot_exige_une_forte_ressemblance(tmp_path: Path):
+    for nom, contenu in {"CIS_bdpm.txt": "1\tALPRESS L.P. 5 mg, comprimé\n", "CIS_CIP_bdpm.txt": "",
+                         "CIS_COMPO_bdpm.txt": "1\tc\t1\tPRAZOSINE\t5 mg\tx\tSA\t1\n"}.items():
+        (tmp_path / nom).write_text(contenu, encoding="utf-8")
+    bdpm = BDPM(tmp_path)
+    assert bdpm.par_texte(["Durée de conservation après ouverture"], []) is None   # « après » ≠ ALPRESS
+    assert bdpm.par_texte(["ALPRES 5 mg"], ["5 mg"])["dosage"] == "5 mg"

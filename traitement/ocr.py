@@ -5,12 +5,15 @@ et on le réutilise pour toutes les images. Le code accepte les API 2.x et 3.x.
 """
 import logging
 
+import cv2
+
 log = logging.getLogger(__name__)
 
 
 class MoteurOCR:
-    def __init__(self, langue: str = "fr"):
+    def __init__(self, langue: str = "fr", taille_max: int = 2000):
         self.langue = langue
+        self.taille_max = taille_max   # grand côté maximal : au-delà, l'OCR sur CPU devient très lent
         self._ocr = None
         self.disponible = True
 
@@ -40,6 +43,10 @@ class MoteurOCR:
         self._charger()
         if not self.disponible:
             return []
+        hauteur, largeur = image.shape[:2]
+        echelle = self.taille_max / max(hauteur, largeur)
+        if echelle < 1:
+            image = cv2.resize(image, None, fx=echelle, fy=echelle, interpolation=cv2.INTER_AREA)
         if self._version == 3:
             lignes = []
             for res in self._ocr.predict(image):

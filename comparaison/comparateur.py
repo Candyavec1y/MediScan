@@ -84,7 +84,7 @@ def comparer(objets: list[dict], ordonnance: dict | None, aujourdhui: date | Non
             ajouter("a_verifier", "date_illisible", "Date de péremption illisible")
         for alerte in objet.get("alertes", []):
             if not alerte.startswith("illisible"):
-                ajouter("a_verifier", "desaccord", alerte.capitalize())
+                ajouter("a_verifier", "desaccord", alerte[:1].upper() + alerte[1:])
 
         # Correspondance avec l'ordonnance
         ligne_trouvee = None

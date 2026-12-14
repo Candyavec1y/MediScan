@@ -12,7 +12,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from .normalisation import dosage_canonique, extraire_dosages, normaliser
+from .normalisation import MOTIF_DOSAGE, dosage_canonique, normaliser
 
 log = logging.getLogger(__name__)
 
@@ -101,7 +101,11 @@ class BDPM:
         nom = self.denominations.get(cis, "")
         # Le dosage affiché sur la boîte (et prescrit) est celui de la dénomination :
         # « METFORMINE 850 mg » alors que la fraction thérapeutique vaut 662,9 mg.
-        dosage = " + ".join(extraire_dosages(nom)) or " + ".join(c["dosage"] for c in compo)
+        dosages = list(MOTIF_DOSAGE.finditer(nom.split(",")[0]))
+        if dosages:
+            dosage = nom[dosages[0].start():dosages[-1].end()]
+        else:
+            dosage = " + ".join(c["dosage"] for c in compo)
         return {
             "cis": cis,
             "cip13": cip13,
@@ -138,7 +142,9 @@ class BDPM:
             # Moyenne pondérée par la longueur des mots : « METFORMINE » compte plus que « LAB »
             poids = [len(self._vocabulaire[i]) for i in indices]
             score = sum(meilleur_par_mot[i] * p for i, p in zip(indices, poids)) / sum(poids)
-            if score >= seuil:
+            # Un nom d'un seul mot se confond vite avec un mot courant (« APRES » ~ « ALPRESS ») :
+            # on exige alors une ressemblance plus forte.
+            if score >= (max(seuil, 90) if len(indices) == 1 else seuil):
                 trouves.append((nom, float(score)))
         if not trouves:
             return None
@@ -160,6 +166,11 @@ class BDPM:
             # que « 500 mg/5 ml »), sinon celles qui en partagent au moins un.
             retenus = ([cis for cis in candidats if canons[cis] and canons[cis] <= lus]
                        or [cis for cis in candidats if canons[cis] & lus])
+            # Le plus précis l'emporte : « 10 mg et 2 ml » lus désignent « 10 mg/2 ml »,
+            # pas « 10 mg, comprimé ».
+            if retenus:
+                plus_precis = max(len(canons[cis] & lus) for cis in retenus)
+                retenus = [cis for cis in retenus if len(canons[cis] & lus) == plus_precis]
             if retenus:
                 candidats = retenus
             else:

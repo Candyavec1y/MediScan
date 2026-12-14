@@ -14,7 +14,7 @@ les anomalies par urgence.
 python3.12 -m venv .venv && source .venv/bin/activate   # Windows : .venv\Scripts\activate
 pip install -r requirements.txt
 python outils/generer_demo.py        # images de démonstration (déjà présentes dans le dépôt)
-python -m interface.app              # puis ouvrir http://127.0.0.1:5000
+python -m interface.app              # puis ouvrir http://127.0.0.1:5050
 ```
 
 Dans l'interface, importer [exemples/ordonnance_demo.json](exemples/ordonnance_demo.json), puis cliquer sur **Lancer**.
