@@ -14,7 +14,7 @@ from .datamatrix import decoder_gs1, lire_datamatrix
 from .extraction import extraire_champs
 from .fusion import fusionner
 from .nettete import charger, selectionner_images
-from .ocr import MoteurOCR
+from .ocr import MoteurOCR, masse_texte
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,9 @@ class Traitement:
         retenues = selectionner_images(chemins, config.SEUIL_NETTETE, config.DISTANCE_DOUBLON)
 
         lectures_dm, lectures_ocr, lignes_texte = [], [], []
+        # L'objet roule autour de son axe : le sens du texte ne change pas d'une
+        # image à l'autre. On le cherche sur les premières images, puis on le garde.
+        orientation = None
         for info in retenues:
             image = charger(info["chemin"])
             # 2. Datamatrix (source prioritaire)
@@ -45,7 +48,9 @@ class Traitement:
                 if any(decode.values()):
                     lectures_dm.append(decode)
             # 3. Texte
-            lignes = self.ocr.lire(image)
+            lignes, sens = self.ocr.lire_orientee(image, orientation)
+            if orientation is None and masse_texte(lignes) >= config.MASSE_ORIENTATION:
+                orientation = sens
             lignes_texte += [texte for texte, _ in lignes]
             # 4. Extraction des champs
             lectures_ocr.append(extraire_champs(lignes))

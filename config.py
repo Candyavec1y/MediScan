@@ -37,6 +37,7 @@ SEUIL_NETTETE = 150.0         # score de netteté (voir nettete.py) sous lequel 
 DISTANCE_DOUBLON = 4          # distance de Hamming (dHash 64 bits) en dessous de laquelle 2 images sont des doublons
 LANGUE_OCR = "fr"
 TAILLE_MAX_OCR = 2000         # les images plus grandes sont réduites avant l'OCR (vitesse)
+MASSE_ORIENTATION = 40.0   # texte lu (caractères × confiance) pour fixer le sens de lecture d'un objet
 SEUIL_FUZZY_NOM = 80          # score rapidfuzz minimal pour accepter un nom lu par OCR
 
 # --- Comparaison ----------------------------------------------------------

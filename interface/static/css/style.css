@@ -1,22 +1,29 @@
 * { box-sizing: border-box; }
 body {
   margin: 0; font-family: var(--police-corps); color: var(--encre); background: var(--fond);
-  font-size: 15px; line-height: 1.5;
+  font-size: 16px; line-height: 1.5;
 }
-h1, h2, h3 { font-family: var(--police-titres); font-weight: 600; letter-spacing: -.01em; margin: 0 0 .5rem; }
+h1, h2, h3 { font-family: var(--police-titres); font-weight: 700; letter-spacing: -.02em; margin: 0 0 .5rem; }
 h1 { font-size: 1.7rem; } h2 { font-size: 1.25rem; } h3 { font-size: 1.05rem; }
 a { color: var(--primaire); }
 code, .code { font-family: var(--police-code); font-size: .9em; }
 .doux { color: var(--texte-doux); }
 
-/* En-tête */
-.entete { background: var(--encre); color: #fff; }
-.entete .contenu { display: flex; align-items: center; gap: 2rem; max-width: 1200px; margin: auto; padding: .8rem 1.5rem; }
-.logo { font-family: var(--police-titres); font-weight: 700; font-size: 1.3rem; color: #fff; text-decoration: none; }
-.logo span { color: #5fd3c9; }
-.entete nav a { color: #c9d3e0; text-decoration: none; margin-right: 1.2rem; padding: .3rem 0; }
-.entete nav a.actif, .entete nav a:hover { color: #fff; border-bottom: 2px solid #5fd3c9; }
-.entete .source { margin-left: auto; font-size: .8rem; color: #c9d3e0; }
+/* En-tête : clair, comme la présentation */
+.entete { background: var(--fond); border-bottom: 1px solid var(--bordure); position: relative; z-index: 2; }
+.entete .contenu { display: flex; align-items: center; gap: 2rem; max-width: 1200px; margin: auto; padding: .9rem 1.5rem; }
+.logo { display: inline-flex; align-items: center; gap: .55rem; font-family: var(--police-titres); font-weight: 800; font-size: 1.45rem; letter-spacing: -.03em; color: var(--encre); text-decoration: none; }
+.logo svg { width: 34px; height: 34px; }
+.logo span { color: var(--primaire); }
+.entete nav a { color: var(--texte-doux); font-weight: 600; text-decoration: none; margin-right: 1.2rem; padding: .3rem 0; }
+.entete nav a.actif, .entete nav a:hover { color: var(--encre); border-bottom: 3px solid var(--primaire); }
+.entete .source { margin-left: auto; font-size: .8rem; color: var(--texte-doux); }
+
+/* Formes décoratives de la présentation : astérisque bleu et flèche beige */
+.decor { position: fixed; pointer-events: none; z-index: 0; }
+.decor-asterisque { left: -70px; bottom: -90px; width: 300px; color: var(--primaire); opacity: .9; }
+.decor-fleche { right: -20px; top: 70px; width: 200px; color: var(--fond-decor); }
+@media (max-width: 900px) { .decor { display: none; } }
 
 main { max-width: 1200px; margin: auto; padding: 1.5rem; }
 .carte { background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); box-shadow: var(--ombre); padding: 1.25rem; }
@@ -36,9 +43,10 @@ main { max-width: 1200px; margin: auto; padding: 1.5rem; }
 
 .commandes { display: flex; align-items: center; justify-content: center; gap: 2.5rem; padding: 1.5rem 0; }
 .bouton-lancer {
-  width: 170px; height: 170px; border-radius: 50%; font-size: 1.5rem;
-  box-shadow: 0 6px 24px rgba(15, 124, 120, .35);
+  width: 170px; height: 170px; border-radius: 50%; font-size: 1.5rem; font-weight: 800;
+  background: var(--degrade); box-shadow: 0 8px 28px rgba(79, 70, 240, .4);
 }
+.bouton-lancer:hover { background: var(--primaire-fonce); }
 .bouton-arret {
   width: 120px; height: 120px; border-radius: 50%; font-size: .95rem; line-height: 1.15; text-align: center;
   background: var(--critique); border: 6px solid #f6c445; box-shadow: 0 6px 24px rgba(200, 50, 60, .35);
@@ -108,3 +116,5 @@ main { position: relative; z-index: 1; }
   to { transform: translateY(calc(100vh + 80px)) rotate(var(--rotation)); }
 }
 @media (prefers-reduced-motion: reduce) { #pluie { display: none; } }
+.logo-texte { font-weight: inherit; }
+.grille > section + section { margin-top: 0; }

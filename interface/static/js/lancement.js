@@ -88,7 +88,8 @@ function suivre() {
 }
 
 /* ---------- Animation : médicaments qui tombent ---------- */
-const COULEURS = [["#0f7c78", "#ffffff"], ["#e07b1f", "#ffd9b3"], ["#5fd3c9", "#14213d"], ["#c8323c", "#f4f6f8"], ["#ffffff", "#9fb3c8"]];
+// Couleurs du thème : bleu-violet, violet, bleu nuit, beige, blanc cassé
+const COULEURS = [["#4f46f0", "#faf8f6"], ["#7357f6", "#e7e5fb"], ["#0b1033", "#4f46f0"], ["#1d35e8", "#d5cbc4"], ["#faf8f6", "#7357f6"]];
 let minuteur = null;
 
 function goutte() {

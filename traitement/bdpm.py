@@ -176,6 +176,16 @@ class BDPM:
             else:
                 remarque = f"dosage lu ({', '.join(dosages_lus[:3])}) inconnu de la BDPM pour {nom}"
 
+        if len(candidats) > 1:
+            # Départage par la forme : « LIBERATION MODIFIEE » lu désigne le comprimé LM,
+            # pas le comprimé simple. On compte les mots de la dénomination retrouvés dans le texte.
+            def mots_forme_lus(cis):
+                mots = set(re.findall(r"[A-Z]{4,}", normaliser(self.denominations[cis]))) - set(nom.split())
+                return sum(1 for m in mots if process.extractOne(m, mots_lus, scorer=fuzz.ratio, score_cutoff=85))
+            comptes = {cis: mots_forme_lus(cis) for cis in candidats}
+            meilleur = max(comptes.values())
+            candidats = [cis for cis in candidats if comptes[cis] == meilleur]
+
         fiches = [self.fiche(cis) for cis in candidats]
         substances = {f["substance"] for f in fiches}
         dosages = {f["dosage"] for f in fiches}

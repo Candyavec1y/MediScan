@@ -4,15 +4,22 @@ Toutes les valeurs ci-dessous sont des variables CSS définies dans
 [interface/static/css/theme.css](interface/static/css/theme.css). Pour changer le style, on modifie ce
 fichier, sans toucher au reste du CSS. Ce sont des choix provisoires, à revoir en équipe.
 
+## Identité
+
+Le thème reprend la présentation « Projet Mediscan » (Imagine & Make 2026, groupe 3) :
+fond beige, bleu-violet électrique, bleu nuit, logo en croix avec flèche, astérisque bleu
+et flèche beige en décor.
+
 ## Polices
 
 | Usage | Police | Pourquoi | Repli hors ligne |
 |---|---|---|---|
-| Titres | **Space Grotesk** (500–700) | géométrique, technique, lisible en grand | Segoe UI, system-ui |
-| Corps | **Inter** (400–600) | très lisible à l'écran, chiffres nets | Segoe UI, system-ui |
+| Titres, logo | **Sora** (600–800) | géométrique et épaisse, proche du titre de la présentation | Segoe UI, system-ui |
+| Corps | **Urbanist** (400–700) | géométrique et légère, proche des noms de l'équipe | Segoe UI, system-ui |
 | Codes (CIP13, lot, dates) | **JetBrains Mono** | les caractères proches (0/O, 1/l) se distinguent | Consolas, monospace |
 
-Les polices viennent de Google Fonts. Sans connexion, le navigateur utilise la police de repli.
+Sora et Urbanist sont des équivalents Google Fonts : si la présentation utilise une autre
+police, il suffit de changer `--police-titres` et `--police-corps`.
 
 ## Palette
 
@@ -20,14 +27,17 @@ Les polices viennent de Google Fonts. Sans connexion, le navigateur utilise la p
 
 | Rôle | Variable | Couleur |
 |---|---|---|
-| Texte principal, en-tête | `--encre` | `#14213D` bleu nuit |
-| Texte secondaire | `--texte-doux` | `#5B6B7F` |
-| Fond de page | `--fond` | `#F4F6F8` |
-| Cartes | `--surface` | `#FFFFFF` |
-| Bordures | `--bordure` | `#DDE3EA` |
-| Action principale (Lancer) | `--primaire` | `#0F7C78` sarcelle |
-| Survol de l'action principale | `--primaire-fonce` | `#0B5F5C` |
-| Fond d'accent | `--primaire-clair` | `#E3F2F1` |
+| Texte principal, « Medi » du logo | `--encre` | `#0B1033` bleu nuit |
+| Texte secondaire | `--texte-doux` | `#6E6862` gris chaud |
+| Fond de page, en-tête | `--fond` | `#E3DED9` beige |
+| Flèche décorative | `--fond-decor` | `#D5CBC4` beige foncé |
+| Cartes | `--surface` | `#FAF8F6` blanc cassé |
+| Bordures | `--bordure` | `#D6CEC7` |
+| Action principale, « scan » du logo, astérisque | `--primaire` | `#4F46F0` bleu-violet |
+| Survol, bas du dégradé du logo | `--primaire-fonce` | `#1D35E8` bleu profond |
+| Haut du dégradé du logo | `--violet` | `#7357F6` |
+| Fond d'accent | `--primaire-clair` | `#E7E5FB` |
+| Dégradé du logo et du bouton Lancer | `--degrade` | `#7357F6` → `#4F46F0` → `#1D35E8` |
 
 ### Niveaux d'urgence
 
@@ -36,23 +46,23 @@ toujours en `--encre` : le jaune n'est jamais utilisé pour écrire.
 
 | Niveau | Couleur forte | Fond | Affichage |
 |---|---|---|---|
-| Critique | `--critique` `#C8323C` | `#FDECEE` | en tête de liste, bloque la validation |
-| Majeur | `--majeur` `#E07B1F` | `#FFF2E5` | |
-| À vérifier | `--a-verifier` `#D9A800` | `#FFF8DB` | contrôle humain demandé |
-| Conforme | `--conforme` `#2E8B57` | `#E8F5EE` | |
+| Critique | `--critique` `#C8323C` | `#FBE9EA` | en tête de liste, bloque la validation |
+| Majeur | `--majeur` `#E07B1F` | `#FDF0E3` | |
+| À vérifier | `--a-verifier` `#D9A800` | `#FBF4D9` | contrôle humain demandé |
+| Conforme | `--conforme` `#2E8B57` | `#E6F2EB` | |
 
 Le niveau est toujours écrit en toutes lettres à côté de la couleur (pastille « Critique », « Majeur »…),
 pour rester lisible par les personnes qui distinguent mal les couleurs.
 
 ## Formes
 
-- Rayon des cartes : `--rayon` 12 px ; boutons et champs : `--rayon-petit` 6 px
+- Rayon des cartes : `--rayon` 18 px ; boutons et champs : `--rayon-petit` 10 px (formes arrondies du logo)
 - Ombre légère : `--ombre`
-- Bouton **Lancer** : rond, sarcelle. Bouton **Arrêt d'urgence** : rond, rouge cerclé de jaune,
+- Bouton **Lancer** : rond, dégradé du logo. Bouton **Arrêt d'urgence** : rond, rouge cerclé de jaune,
   comme un arrêt d'urgence physique.
 
 ## Animation
 
-Pendant l'acquisition, des gélules et des comprimés aux couleurs de la palette tombent en
+Pendant l'acquisition, des gélules et des comprimés aux couleurs de la palette (bleu-violet, violet, bleu nuit, beige) tombent en
 arrière-plan ([interface/static/js/lancement.js](interface/static/js/lancement.js)). L'animation est désactivée quand le système
 demande de réduire les animations (`prefers-reduced-motion`).

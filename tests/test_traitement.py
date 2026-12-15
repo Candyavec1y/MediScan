@@ -160,3 +160,18 @@ def test_bdpm_nom_d_un_seul_mot_exige_une_forte_ressemblance(tmp_path: Path):
     bdpm = BDPM(tmp_path)
     assert bdpm.par_texte(["Durée de conservation après ouverture"], []) is None   # « après » ≠ ALPRESS
     assert bdpm.par_texte(["ALPRES 5 mg"], ["5 mg"])["dosage"] == "5 mg"
+
+
+def test_date_annee_irrealiste_rejetee():
+    # « 10.00 ml » lu après « EXP » ne doit pas devenir 10/2000
+    from traitement.extraction import normaliser_date
+    assert normaliser_date("10.00") == ""
+    assert normaliser_date("01/11/26") == "11/2026"
+
+
+def test_masse_texte_prefere_la_lecture_la_plus_riche():
+    from traitement.ocr import masse_texte
+    droite = [("Lo:A 170", 0.8), ("a", 0.6)]
+    tournee = [("Lot: PA170", 0.96), ("EXP:01/11/26", 1.0)]
+    assert masse_texte(tournee) > masse_texte(droite)
+    assert masse_texte([("bruit", 0.3)]) == 0

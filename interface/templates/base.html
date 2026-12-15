@@ -5,14 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titre %}MediScan{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&family=Sora:wght@600;700;800&family=Urbanist:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
   <header class="entete">
     <div class="contenu">
-      <a class="logo" href="/">Medi<span>Scan</span></a>
+      <a class="logo" href="/" aria-label="MediScan, accueil">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <defs><linearGradient id="logo-degrade" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#7357f6"/><stop offset=".5" stop-color="#4f46f0"/><stop offset="1" stop-color="#1d35e8"/>
+          </linearGradient></defs>
+          <path fill="url(#logo-degrade)" d="M44 4h12a14 14 0 0 1 14 14v12h12a14 14 0 0 1 14 14v12a14 14 0 0 1-14 14H70v12a14 14 0 0 1-14 14H44a14 14 0 0 1-14-14V70H18A14 14 0 0 1 4 56V44a14 14 0 0 1 14-14h12V18A14 14 0 0 1 44 4z"/>
+          <path d="M33 70 64 39M45 36h22v22" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <b class="logo-texte">Medi<span>scan</span></b></a>
       <nav>
         <a href="/" class="{{ 'actif' if page == 'accueil' }}">Lancement</a>
         <a href="/historique" class="{{ 'actif' if page == 'historique' }}">Historique</a>
@@ -20,6 +28,14 @@
       <span class="source">Source : {{ SOURCE }}</span>
     </div>
   </header>
+  <svg class="decor decor-fleche" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="M0 2h96v94H78V30L14 72 0 52 62 18H0z"/></svg>
+  <svg class="decor decor-asterisque" viewBox="0 0 100 100" aria-hidden="true">
+    <g fill="currentColor" transform="translate(50 50)">
+      <rect x="-7" y="-50" width="14" height="100"/>
+      <rect x="-7" y="-50" width="14" height="100" transform="rotate(60)"/>
+      <rect x="-7" y="-50" width="14" height="100" transform="rotate(-60)"/>
+    </g>
+  </svg>
   <main>{% block contenu %}{% endblock %}</main>
   {% block scripts %}{% endblock %}
 </body>

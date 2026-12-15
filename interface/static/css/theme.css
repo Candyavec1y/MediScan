@@ -1,30 +1,34 @@
 /* Thème MediScan : toutes les valeurs de style sont ici (voir THEME.md).
-   Changer une couleur ou une police = changer une variable. */
+   Changer une couleur ou une police = changer une variable.
+   Identité reprise de la présentation « Projet Mediscan » (Imagine & Make 2026, groupe 3). */
 :root {
   /* Polices */
-  --police-titres: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
-  --police-corps: "Inter", "Segoe UI", system-ui, sans-serif;
+  --police-titres: "Sora", "Segoe UI", system-ui, sans-serif;
+  --police-corps: "Urbanist", "Segoe UI", system-ui, sans-serif;
   --police-code: "JetBrains Mono", "Consolas", ui-monospace, monospace;
 
   /* Couleurs de base */
-  --encre: #14213d;          /* texte principal, en-tête */
-  --texte-doux: #5b6b7f;     /* texte secondaire */
-  --fond: #f4f6f8;           /* fond de page */
-  --surface: #ffffff;        /* cartes */
-  --bordure: #dde3ea;
-  --primaire: #0f7c78;       /* actions principales (bouton Lancer) */
-  --primaire-fonce: #0b5f5c;
-  --primaire-clair: #e3f2f1;
+  --encre: #0b1033;          /* bleu nuit du « Medi » : texte principal */
+  --texte-doux: #6e6862;     /* gris chaud des noms de l'équipe */
+  --fond: #e3ded9;           /* beige de la présentation */
+  --fond-decor: #d5cbc4;     /* beige foncé de la flèche décorative */
+  --surface: #faf8f6;        /* cartes : blanc cassé chaud */
+  --bordure: #d6cec7;
+  --primaire: #4f46f0;       /* bleu-violet du « scan » et de l'astérisque */
+  --primaire-fonce: #1d35e8; /* bleu profond, bas du logo */
+  --primaire-clair: #e7e5fb;
+  --violet: #7357f6;         /* haut du dégradé du logo */
+  --degrade: linear-gradient(135deg, var(--violet) 0%, var(--primaire) 45%, var(--primaire-fonce) 100%);
 
   /* Niveaux d'urgence : couleur forte (bord, pastille) + fond clair */
-  --critique: #c8323c;   --critique-fond: #fdecee;
-  --majeur: #e07b1f;     --majeur-fond: #fff2e5;
-  --a-verifier: #d9a800; --a-verifier-fond: #fff8db;
-  --conforme: #2e8b57;   --conforme-fond: #e8f5ee;
+  --critique: #c8323c;   --critique-fond: #fbe9ea;
+  --majeur: #e07b1f;     --majeur-fond: #fdf0e3;
+  --a-verifier: #d9a800; --a-verifier-fond: #fbf4d9;
+  --conforme: #2e8b57;   --conforme-fond: #e6f2eb;
 
   /* Formes */
-  --rayon: 12px;
-  --rayon-petit: 6px;
-  --ombre: 0 1px 2px rgba(20, 33, 61, .06), 0 4px 16px rgba(20, 33, 61, .06);
+  --rayon: 18px;
+  --rayon-petit: 10px;
+  --ombre: 0 1px 2px rgba(11, 16, 51, .05), 0 6px 20px rgba(11, 16, 51, .06);
   --espace: 1rem;
 }

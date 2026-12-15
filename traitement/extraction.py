@@ -25,7 +25,8 @@ def normaliser_date(texte: str) -> str:
     def valide(mois: int, annee: int) -> str:
         if annee < 100:
             annee += 2000
-        if 1 <= mois <= 12 and 2000 <= annee <= 2099:
+        # Bornes réalistes : évite de prendre « 10.00 ml » pour 10/2000.
+        if 1 <= mois <= 12 and 2010 <= annee <= 2060:
             return f"{mois:02d}/{annee}"
         return ""
 
