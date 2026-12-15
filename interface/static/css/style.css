@@ -1,4 +1,5 @@
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0; font-family: var(--police-corps); color: var(--encre); background: var(--fond);
   font-size: 16px; line-height: 1.5;
@@ -57,7 +58,7 @@ main { max-width: 1200px; margin: auto; padding: 1.5rem; }
 .statut { text-align: center; min-height: 3rem; }
 .statut .etat { font-family: var(--police-titres); font-size: 1.2rem; font-weight: 600; }
 .progression { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .4rem; }
-.progression li { display: flex; gap: .75rem; padding: .5rem .75rem; border-radius: var(--rayon-petit); background: var(--fond); }
+.progression > li { display: flex; gap: .75rem; padding: .5rem .75rem; border-radius: var(--rayon-petit); background: var(--fond); }
 
 /* Ordonnance */
 .depot {
@@ -118,3 +119,50 @@ main { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { #pluie { display: none; } }
 .logo-texte { font-weight: inherit; }
 .grille > section + section { margin-top: 0; }
+
+/* Voyants d'état : flux, Arduino, BDPM */
+.voyants { list-style: none; display: flex; flex-wrap: wrap; gap: .6rem; padding: 0; margin: 0 0 1.25rem; }
+.voyants li { display: flex; align-items: center; gap: .45rem; background: var(--surface); border: 1px solid var(--bordure); border-radius: 99px; padding: .35rem .9rem; font-size: .9rem; }
+.voyants .libelle { font-weight: 700; }
+.voyant { width: 11px; height: 11px; border-radius: 50%; background: var(--bordure); }
+.voyants li.ok .voyant { background: var(--conforme); box-shadow: 0 0 0 3px var(--conforme-fond); }
+.voyants li.attention .voyant { background: var(--a-verifier); box-shadow: 0 0 0 3px var(--a-verifier-fond); }
+.voyants li.ko .voyant { background: var(--critique); box-shadow: 0 0 0 3px var(--critique-fond); }
+
+/* Image en direct */
+.apercu { background: var(--encre); border-radius: var(--rayon-petit); overflow: hidden; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; }
+.apercu img { width: 100%; height: 100%; object-fit: contain; }
+.infos-direct { margin: .6rem 0 0; }
+.commandes { padding: 1rem 0 .5rem; }
+
+/* Alertes : critique (visible et sonore) et coupure du flux */
+.alerte { border-radius: var(--rayon); padding: .9rem 1.2rem; margin-bottom: 1rem; font-size: 1.05rem; }
+.alerte strong { font-family: var(--police-titres); margin-right: .5rem; }
+.alerte-critique { background: var(--critique); color: #fff; animation: clignote 1s ease-in-out 3; }
+.alerte-flux { background: var(--majeur-fond); border: 2px solid var(--majeur); }
+@keyframes clignote { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .alerte-critique { animation: none; } }
+.alertes-direct { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; gap: .3rem; }
+.alerte-ligne { border-left: 4px solid var(--niv); background: var(--niv-fond); border-radius: var(--rayon-petit); padding: .35rem .7rem; font-size: .9rem; }
+
+/* Ordonnance qui se coche */
+.lignes-ordonnance li { align-items: center; justify-content: flex-start; }
+.lignes-ordonnance .nom { flex: 1; }
+.coche { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--bordure); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+.ligne-complet .coche { background: var(--conforme); border-color: var(--conforme); color: #fff; }
+.ligne-partiel .coche { border-color: var(--a-verifier); }
+.ligne-excedent .coche { background: var(--majeur); border-color: var(--majeur); color: #fff; }
+.ligne-complet .nom { text-decoration: line-through; text-decoration-color: var(--conforme); }
+.progression .vide { background: none; }
+.progression > li.entree { display: block; background: var(--niv-fond); padding: .75rem 1rem; margin: 0; }
+
+/* Corrections manuelles (page d'un lancement) */
+.correction { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .6rem; background: var(--fond); padding: .9rem; border-radius: var(--rayon-petit); margin-top: .5rem; }
+.correction label { display: grid; gap: .2rem; font-size: .85rem; color: var(--texte-doux); }
+.correction input { font: inherit; padding: .4rem .55rem; border: 1px solid var(--bordure); border-radius: var(--rayon-petit); background: var(--surface); color: var(--encre); }
+.correction .actions { grid-column: 1 / -1; display: flex; gap: .6rem; align-items: center; }
+.historique-corrections { font-size: .85rem; margin: .3rem 0 0; padding-left: 1.1rem; }
+.mesures { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; margin: .3rem 0 1rem; font-size: .9rem; }
+.ligne-manquant .coche { border-color: var(--majeur); }
+.ligne-manquant .nom { color: var(--majeur); font-weight: 600; }
+.ligne-partiel .doux, .ligne-manquant .doux { color: var(--encre); }

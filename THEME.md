@@ -61,6 +61,19 @@ pour rester lisible par les personnes qui distinguent mal les couleurs.
 - Bouton **Lancer** : rond, dégradé du logo. Bouton **Arrêt d'urgence** : rond, rouge cerclé de jaune,
   comme un arrêt d'urgence physique.
 
+## Éléments de la page en direct
+
+- **Voyants** (flux vidéo, Arduino, BDPM) : pastilles arrondies, point vert `--conforme` si tout
+  va bien, jaune `--a-verifier` en attente ou en mode démo, rouge `--critique` en panne. Le texte
+  à côté dit toujours l'état en toutes lettres.
+- **Image en direct** : cadre au fond `--encre`, au format 4:3.
+- **Alerte critique** : bandeau plein `--critique`, texte blanc, qui clignote 3 fois (pas de
+  clignotement si le système demande de réduire les animations), accompagné d'un bip.
+- **Flux coupé** : bandeau `--majeur-fond` bordé de `--majeur`.
+- **Ordonnance qui se coche** : case vide en attente, cochée `--conforme` quand la quantité est
+  atteinte (ligne barrée), « ! » `--majeur` s'il y a une unité en trop.
+- **Corrections** : formulaire sur fond `--fond`, champs sur `--surface`.
+
 ## Animation
 
 Pendant l'acquisition, des gélules et des comprimés aux couleurs de la palette (bleu-violet, violet, bleu nuit, beige) tombent en

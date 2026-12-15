@@ -17,3 +17,9 @@ data/bdpm/*
 !data/bdpm/.gitkeep
 
 .DS_Store
+
+# Fichiers générés par les outils (QR des pales, mire, captures)
+outils/sortie/
+
+# Vidéos d essai (lourdes)
+videos/

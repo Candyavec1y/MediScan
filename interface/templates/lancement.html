@@ -3,20 +3,31 @@
 {% block contenu %}
 {% set r = l.rapport or {} %}
 {% set o = l.ordonnance %}
+{% set modifiable = r and not l.validation %}
 <h1>Lancement du {{ (l.debut or '').replace('T', ' à ') }}</h1>
 <p class="doux">
   {{ ETATS.get(l.etat, l.etat) }}{% if l.message %} · {{ l.message }}{% endif %}
   · {{ l.objets | length }} objet(s) · source {{ l.source }}
   {% if o %} · ordonnance de <strong>{{ o.patient or 'patient non renseigné' }}</strong>{% endif %}
 </p>
+{% set delais = l.objets | selectattr('delai_s', 'defined') | map(attribute='delai_s') | list %}
+<div class="mesures doux">
+  {% if l.duree_s is defined %}<span>Durée : {{ l.duree_s }} s</span>{% endif %}
+  {% if l.decalage_s is not none and l.decalage_s is defined %}<span>Décalage du flux : {{ l.decalage_s }} s</span>{% endif %}
+  {% if delais %}<span>Délai d'affichage (E9) : moyen {{ (delais | sum / delais | length) | round(1) }} s, max {{ delais | max }} s</span>{% endif %}
+  {% if l.flux %}<span>Coupures du flux (E10) : {{ l.flux.coupures }}</span>
+    <span>Images écartées : {{ l.flux.images_ecartees.sans_pale | default(0) }} sans pale, {{ l.flux.images_ecartees.plusieurs_pales | default(0) }} ambiguës, {{ l.flux.images_ecartees.sautees | default(0) }} sautées</span>{% endif %}
+  {% if l.controle_croise %}<span>Contrôle croisé : {{ l.controle_croise.objets_camera }} objet(s) caméra / {{ l.controle_croise.objets_arduino }} Arduino</span>{% endif %}
+</div>
 
 {% if r %}
 <div class="bandeau niveau-{{ r.niveau_global }}">
   <div class="texte">
     {% if l.validation %}✔ Validé le {{ l.validation.date.replace('T', ' à ') }}
+    {% elif l.etat != 'termine' %}Lot interrompu : il ne peut pas être validé.
     {% elif r.validation_bloquee %}Validation bloquée : corriger les anomalies critiques.
     {% elif not r.avec_ordonnance %}Aucune ordonnance : lecture seule, pas de comparaison.
-    {% elif r.compte.a_verifier %}Contrôle humain demandé avant validation.
+    {% elif r.compte.a_verifier %}Contrôle humain demandé avant validation : corriger ou confirmer les lignes « à vérifier ».
     {% else %}Tout correspond à l'ordonnance.{% endif %}
   </div>
   <div class="compteurs">
@@ -24,14 +35,23 @@
       <span class="pastille niveau-{{ n }}">{{ LIBELLES[n] }} : {{ r.compte[n] }}</span>
     {% endfor %}
   </div>
-  {% if not l.validation and not r.validation_bloquee and r.avec_ordonnance %}
+  {% if not l.validation and l.etat == 'termine' and not r.validation_bloquee and r.avec_ordonnance %}
     {% if r.compte.a_verifier %}
     <label><input type="checkbox" id="controle"> J'ai contrôlé les éléments à vérifier</label>
     {% endif %}
-    <button class="bouton" id="valider">Valider</button>
+    <button class="bouton" id="valider">Valider (pharmacien)</button>
   {% endif %}
 </div>
-<p id="erreur-validation" class="erreur" hidden></p>
+<p id="erreur" class="erreur" hidden></p>
+
+{% if l.alertes %}
+<section>
+  <h2>Alertes du lancement</h2>
+  <ul class="alertes-direct">
+    {% for a in l.alertes %}<li class="alerte-ligne niveau-{{ a.niveau }}">{{ a.heure }} · {{ a.message }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 <section>
   <h2>Résultat, du plus urgent au moins urgent</h2>
@@ -40,6 +60,7 @@
     <div class="haut">
       <div>
         <strong>{% if e.objet %}#{{ e.objet }} · {% endif %}{{ e.titre }}</strong>
+        {% if e.corrige %}<span class="doux">(contrôlé à la main)</span>{% endif %}
         <div class="doux">{{ e.detail }}</div>
       </div>
       <span class="pastille niveau-{{ e.niveau }}">{{ LIBELLES[e.niveau] }}</span>
@@ -55,12 +76,18 @@
 <section class="carte">
   <h2>Objets lus</h2>
   <table>
-    <thead><tr><th>#</th><th>Médicament</th><th>CIP13</th><th>Lot</th><th>Péremption</th><th>Source</th><th>Confiance</th><th>Statut</th><th>Images retenues</th></tr></thead>
+    <thead><tr><th>#</th><th>Médicament</th><th>CIP13</th><th>Lot</th><th>Péremption</th><th>Source</th><th>Confiance</th><th>Statut</th><th>Images retenues</th><th></th></tr></thead>
     <tbody>
     {% for obj in l.objets | sort(attribute='objet') %}
       <tr>
-        <td>{{ obj.objet }}</td>
-        <td>{{ obj.nom or '—' }}<div class="doux">{{ obj.substance }} {{ obj.dosage }}</div></td>
+        <td>{{ obj.objet }}{% if obj.pale %}<div class="doux">pale {{ obj.pale }}</div>{% endif %}</td>
+        <td>{{ obj.nom or '—' }}<div class="doux">{{ obj.substance }} {{ obj.dosage }} {{ obj.forme }}</div>
+          {% if obj.corrections %}<ul class="historique-corrections doux">
+            {% for c in obj.corrections %}<li>{{ c.date.replace('T', ' ') }} :
+              {% for m in c.modifications %}{{ m.champ }} « {{ m.avant or '—' }} » → « {{ m.apres or '—' }} »{% if not loop.last %}, {% endif %}{% else %}contrôlé sans modification{% endfor %}
+              {% if c.commentaire %}({{ c.commentaire }}){% endif %}</li>{% endfor %}
+          </ul>{% endif %}
+        </td>
         <td class="code">{{ obj.cip13 or '—' }}</td>
         <td class="code">{{ obj.lot or '—' }}</td>
         <td class="code">{{ obj.peremption or '—' }}</td>
@@ -68,7 +95,22 @@
         <td>{{ (obj.confiance * 100) | round | int }} %</td>
         <td>{{ obj.statut }}</td>
         <td><div class="vignettes">{% for img in obj.images %}<a href="/photos/{{ l.id }}/{{ img }}" target="_blank"><img src="/photos/{{ l.id }}/{{ img }}" alt="{{ img }}" loading="lazy"></a>{% endfor %}</div></td>
+        <td>{% if modifiable %}<button class="bouton lien" data-corriger="{{ obj.objet }}">Corriger</button>{% endif %}</td>
       </tr>
+      {% if modifiable %}
+      <tr id="correction-{{ obj.objet }}" hidden><td colspan="10">
+        <form class="correction" data-objet="{{ obj.objet }}">
+          {% for champ, libelle in [('nom', 'Nom'), ('substance', 'Molécule'), ('dosage', 'Dosage'), ('forme', 'Forme'), ('lot', 'Lot'), ('peremption', 'Péremption (MM/AAAA)')] %}
+          <label>{{ libelle }}<input name="{{ champ }}" value="{{ obj[champ] or '' }}"></label>
+          {% endfor %}
+          <label style="grid-column: 1 / -1">Commentaire<input name="commentaire" placeholder="Ex. : lot lu sur la boîte"></label>
+          <div class="actions">
+            <button class="bouton" type="submit">Enregistrer le contrôle</button>
+            <span class="doux">Sans modification, l'objet est marqué « contrôlé ».</span>
+          </div>
+        </form>
+      </td></tr>
+      {% endif %}
     {% endfor %}
     </tbody>
   </table>
@@ -78,11 +120,15 @@
 <section class="carte">
   <h2>Ordonnance</h2>
   <p class="doux">{{ [o.date, o.prescripteur, o.fichier] | select | join(' · ') }}</p>
+  {% set suivi = {} %}{% for s in r.lignes or [] %}{% set _ = suivi.update({s.ligne: s}) %}{% endfor %}
   <table>
-    <thead><tr><th>Ligne</th><th>Nom</th><th>Substance</th><th>Dosage</th><th>Quantité</th></tr></thead>
+    <thead><tr><th>Ligne</th><th>Nom</th><th>Molécule</th><th>Dosage</th><th>Forme</th><th>Quantité</th><th>Trouvés</th></tr></thead>
     <tbody>
     {% for li in o.lignes %}
-      <tr><td>{{ li.ligne }}</td><td>{{ li.nom }}</td><td>{{ li.substance }}</td><td>{{ li.dosage }}</td><td>{{ li.quantite }}</td></tr>
+      <tr><td>{{ li.ligne }}</td><td>{{ li.nom }}</td>
+        <td>{{ li.substance }}{% if li.substance_deduite %} <span class="doux">(BDPM)</span>{% endif %}</td>
+        <td>{{ li.dosage }}</td><td>{{ li.forme }}</td><td>{{ li.quantite }}</td>
+        <td>{% if suivi[li.ligne] %}{{ suivi[li.ligne].trouve }}{% if suivi[li.ligne].objets %} <span class="doux">(objet{{ 's' if suivi[li.ligne].objets | length > 1 }} {{ suivi[li.ligne].objets | join(', ') }})</span>{% endif %}{% else %}—{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -91,6 +137,9 @@
 {% endblock %}
 {% block scripts %}
 <script>
+const erreur = document.getElementById("erreur");
+function montrerErreur(texte) { erreur.hidden = false; erreur.textContent = texte; window.scrollTo(0, 0); }
+
 const bouton = document.getElementById("valider");
 bouton && bouton.addEventListener("click", async () => {
   const controle = document.getElementById("controle");
@@ -99,9 +148,25 @@ bouton && bouton.addEventListener("click", async () => {
     body: JSON.stringify({ controle_humain: controle ? controle.checked : false }),
   });
   if (reponse.ok) return location.reload();
-  const erreur = document.getElementById("erreur-validation");
-  erreur.hidden = false;
-  erreur.textContent = (await reponse.json()).erreur;
+  montrerErreur((await reponse.json()).erreur);
 });
+
+document.querySelectorAll("[data-corriger]").forEach((b) => b.addEventListener("click", () => {
+  const ligne = document.getElementById(`correction-${b.dataset.corriger}`);
+  ligne.hidden = !ligne.hidden;
+}));
+
+document.querySelectorAll("form.correction").forEach((f) => f.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const donnees = Object.fromEntries(new FormData(f));
+  const commentaire = donnees.commentaire || "";
+  delete donnees.commentaire;
+  const reponse = await fetch("/api/lancement/{{ l.id }}/corriger", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ objet: Number(f.dataset.objet), champs: donnees, commentaire }),
+  });
+  if (reponse.ok) return location.reload();
+  montrerErreur((await reponse.json()).erreur);
+}));
 </script>
 {% endblock %}

@@ -5,9 +5,11 @@ Lancer depuis la racine du dépôt :
 puis ouvrir http://127.0.0.1:5050
 """
 import logging
+import time
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, render_template, request, send_from_directory
+import cv2
+from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
 
 import config
 from comparaison.comparateur import LIBELLES
@@ -15,13 +17,13 @@ from comparaison.ordonnance import OrdonnanceInvalide
 
 from .lancements import GestionnaireLancements
 
-ETATS = {"pret": "Prêt", "demarrage": "Démarrage", "acquisition": "Acquisition", "traitement": "Analyse",
-         "termine": "Terminé", "arrete": "Arrêté", "erreur": "Erreur", "en_cours": "En cours"}
+ETATS = {"pret": "Prêt", "demarrage": "Démarrage", "mesure": "Mesure du décalage", "acquisition": "Lecture en cours",
+         "fin": "Fin du lot", "termine": "Terminé", "arrete": "Arrêté", "erreur": "Erreur", "en_cours": "En cours"}
 
 
-def creer_app() -> Flask:
+def creer_app(gestionnaire: GestionnaireLancements | None = None) -> Flask:
     app = Flask(__name__)
-    gestionnaire = GestionnaireLancements()
+    gestionnaire = gestionnaire or GestionnaireLancements()
     app.config["gestionnaire"] = gestionnaire
 
     @app.context_processor
@@ -47,6 +49,25 @@ def creer_app() -> Flask:
     @app.get("/photos/<identifiant>/<path:chemin>")
     def photo(identifiant, chemin):
         return send_from_directory(config.DOSSIER_PHOTOS / Path(identifiant).name, chemin)
+
+    @app.get("/flux.mjpg")
+    def apercu():
+        """Aperçu en direct (MJPEG, environ 10 images/s, réduit à TAILLE_APERCU de large)."""
+        def images():
+            dernier = None
+            while True:
+                cadre = gestionnaire.flux.dernier
+                if cadre is not None and cadre is not dernier:
+                    dernier = cadre
+                    image = cadre.image
+                    echelle = config.TAILLE_APERCU / image.shape[1]
+                    if echelle < 1:
+                        image = cv2.resize(image, None, fx=echelle, fy=echelle, interpolation=cv2.INTER_AREA)
+                    ok, jpeg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
+                    if ok:
+                        yield b"--image\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg.tobytes() + b"\r\n"
+                time.sleep(0.1)
+        return Response(images(), mimetype="multipart/x-mixed-replace; boundary=image")
 
     # --- API --------------------------------------------------------------
     @app.post("/api/ordonnance")
@@ -77,9 +98,24 @@ def creer_app() -> Flask:
         gestionnaire.arreter()
         return jsonify(ok=True)
 
+    @app.post("/api/terminer")
+    def terminer():
+        gestionnaire.terminer_lot()
+        return jsonify(ok=True)
+
     @app.get("/api/etat")
     def etat():
-        return jsonify(**gestionnaire.etat, en_cours=gestionnaire.en_cours, ordonnance=gestionnaire.ordonnance)
+        return jsonify(gestionnaire.etat_direct())
+
+    @app.post("/api/lancement/<identifiant>/corriger")
+    def corriger(identifiant):
+        donnees = request.json or {}
+        try:
+            gestionnaire.corriger(identifiant, int(donnees.get("objet", 0)), donnees.get("champs") or {},
+                                  donnees.get("commentaire", ""))
+            return jsonify(ok=True)
+        except ValueError as e:
+            return jsonify(erreur=str(e)), 400
 
     @app.post("/api/lancement/<identifiant>/valider")
     def valider(identifiant):

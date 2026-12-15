@@ -1,0 +1,10 @@
+{
+  "patient": "Essai banc",
+  "date": "2026-12-15",
+  "prescripteur": "Équipe MediScan",
+  "lignes": [
+    {"nom": "Actisoufre", "dosage": "4 mg/50 mg par 10 ml", "forme": "suspension buvable", "quantite": 1},
+    {"nom": "Clarithromycine", "substance": "clarithromycine", "dosage": "500 mg", "forme": "comprimé", "quantite": 1},
+    {"nom": "Valium", "substance": "diazépam", "dosage": "10 mg/2 ml", "forme": "solution injectable", "quantite": 1}
+  ]
+}

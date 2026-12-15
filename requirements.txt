@@ -5,6 +5,7 @@ opencv-python-headless>=4.8
 zxing-cpp>=2.2
 rapidfuzz>=3.0
 certifi                 # certificats SSL (téléchargement de la BDPM sur macOS)
+pyserial>=3.5           # dialogue USB avec l'Arduino
 pytest>=8.0
 
 # OCR : lourd (plusieurs centaines de Mo). Sans lui, seul le Datamatrix est lu.

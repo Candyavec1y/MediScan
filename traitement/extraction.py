@@ -10,10 +10,12 @@ _MOIS = {
 
 # Les reflets abîment souvent une lettre du mot-clé (« Lt: », « EP: ») : on accepte ces
 # formes courtes seulement si elles sont suivies de « : » ou « . », pour éviter les faux positifs.
-_MOT_LOT = r"(?<![A-Z])(?:N[°O]?\s*DE\s*LOT|LOT\s*N[°O]|LOT|BATCH|L[O0.]?T(?=\s*[:.]))"
+_MOT_LOT = r"(?<![A-Z])(?:N[°O]?\s*DE\s*LOT|LOT\s*N[°O]|LOT|BATCH|L[O0.]?T(?=\s*[:.]))(?![A-Z])"   # pas « LOTION »
 _MOT_EXP = r"(?<![A-Z])(?:EXP(?:IRY)?|PER(?:EMPTION)?|UTILISER\s+AVANT(?:\s+LE)?|USE\s+BY|E[XK.]?P(?=\s*[:.]))"
 
-MOTIF_LOT = re.compile(_MOT_LOT + r"\s*[:.]?\s*([A-Z0-9][A-Z0-9\-/]{1,19})")
+# Valeur du lot : « 15A12 », ou un préfixe en lettres séparé des chiffres (« PA 170 » -> PA170).
+# On ne colle jamais deux valeurs chiffrées (« 15A12 09/2027 » reste 15A12).
+MOTIF_LOT = re.compile(_MOT_LOT + r"\s*[:.]?\s*([A-Z]{1,4}\s[0-9][A-Z0-9\-/]{1,15}|[A-Z0-9][A-Z0-9\-/]{1,19})")
 MOTIF_EXP = re.compile(_MOT_EXP + r"\s*[:.]?\s*([0-9A-Z][0-9A-Z ./\-]{3,12})")
 
 
@@ -64,7 +66,7 @@ def extraire_champs(lignes: list[tuple[str, float]]) -> dict:
 
     for texte, score in _fenetres(lignes):
         for m in MOTIF_LOT.finditer(texte):
-            lot = m.group(1).strip("-/")
+            lot = m.group(1).strip("-/").replace(" ", "")
             if any(c.isdigit() for c in lot) and ("lot", lot, texte) not in vus:
                 vus.add(("lot", lot, texte))
                 champs["lot"].append((lot, score))

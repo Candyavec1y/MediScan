@@ -1,4 +1,4 @@
-nom;substance;dosage;quantite;cip13
-Paracétamol;paracétamol;1000 mg;1;
-Amoxicilline;amoxicilline;500 mg;1;
-Metformine;metformine;850 mg;1;
+nom;substance;dosage;forme;quantite;cip13
+Paracétamol;paracétamol;1000 mg;comprimé;1;
+Amoxicilline;amoxicilline;500 mg;gélule;1;
+Metformine;metformine;850 mg;comprimé;1;

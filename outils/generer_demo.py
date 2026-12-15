@@ -8,7 +8,6 @@ des images floues et un doublon pour tester la sélection des images nettes.
 
 Les médicaments sont fictifs (mini-BDPM de data/bdpm_demo).
 """
-import math
 import shutil
 import sys
 from pathlib import Path
@@ -27,6 +26,8 @@ OBJETS = [
 ]
 
 LARGEUR_VUE, HAUTEUR_VUE = 800, 600
+VUES_PAR_TOUR = 8       # positions de l'étiquette sur un tour
+NB_VUES = 10            # un peu plus d'un tour, pour couvrir le raccord
 
 
 def datamatrix(cip13: str, lot: str, aammjj: str) -> np.ndarray:
@@ -62,14 +63,14 @@ def vue(etiq: np.ndarray, decalage: int) -> np.ndarray:
 
 
 def main():
-    nb = math.ceil(config.IMAGES_PAR_TOUR * config.NB_TOURS)
+    nb = NB_VUES
     if config.DOSSIER_DEMO.exists():
         shutil.rmtree(config.DOSSIER_DEMO)
     for i, objet in enumerate(OBJETS, start=1):
         dossier = config.DOSSIER_DEMO / f"objet_{i:03d}"
         dossier.mkdir(parents=True)
         etiq = etiquette(*objet)
-        pas = etiq.shape[1] // config.IMAGES_PAR_TOUR
+        pas = etiq.shape[1] // VUES_PAR_TOUR
         for k in range(nb):
             image = vue(etiq, k * pas)
             if k in (2, 6):                       # l'objet a glissé : image floue

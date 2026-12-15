@@ -175,3 +175,33 @@ def test_masse_texte_prefere_la_lecture_la_plus_riche():
     tournee = [("Lot: PA170", 0.96), ("EXP:01/11/26", 1.0)]
     assert masse_texte(tournee) > masse_texte(droite)
     assert masse_texte([("bruit", 0.3)]) == 0
+
+
+def test_lot_avec_prefixe_separe():
+    lots = lambda texte: [v for v, _ in extraire_champs([(texte, 0.9)])["lot"]]
+    assert lots("Lot: PA 170") == ["PA170"]
+    assert lots("LOT 15A12 09/2027") == ["15A12"]
+    assert lots("Lot: 25052301") == ["25052301"]
+
+
+def test_nom_contredit_par_le_dosage_non_retenu(tmp_path):
+    # Vidéo de la seringue Lovenox : « énoxapare » + « 40 mg » rapprochés de NOXAP (gaz
+    # médicinal, dosages en ppm). Le nom n'est pas adopté : objet non identifié, alerte.
+    import numpy as np
+    from traitement.pipeline import Traitement
+
+    for nom, contenu in {"CIS_bdpm.txt": "1\tNOXAP 200 ppm mole/mole, gaz médicinal comprimé\n",
+                         "CIS_CIP_bdpm.txt": "",
+                         "CIS_COMPO_bdpm.txt": "1\tg\t1\tMONOXYDE D'AZOTE\t200 ppm\tx\tSA\t1\n"}.items():
+        (tmp_path / nom).write_text(contenu, encoding="utf-8")
+
+    class FauxOCR:
+        disponible = True
+        def lire_orientee(self, image, sens):
+            return [("NOXAP", 0.95), ("énoxapare", 0.9), ("(40 mg", 0.9)], 0
+
+    traitement = Traitement(bdpm=BDPM(tmp_path), ocr=FauxOCR())
+    resultat = traitement.analyser(1, [(tmp_path / "a.jpg", np.zeros((10, 10, 3), np.uint8))], [], tmp_path, 1)
+    assert resultat["nom"] == ""
+    assert resultat["statut"] == "à vérifier"
+    assert any("pour NOXAP : rapprochement non retenu" in a for a in resultat["alertes"])

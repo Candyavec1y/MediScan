@@ -84,3 +84,46 @@ def test_ordonnance_invalide():
         lire_ordonnance('{"lignes": [{"quantite": 1}]}')
     with pytest.raises(OrdonnanceInvalide):
         lire_ordonnance('{"lignes": []}')
+
+
+def test_generique_meme_molecule_conforme():
+    # La comparaison porte sur la molécule, pas sur le nom commercial
+    generique = dict(nom="AMOXICILLINE BIOGARAN 500 mg, gélule", substance="AMOXICILLINE", dosage="500 mg", forme="gélule")
+    r = comparer([objet(1, **PARA), objet(2, **generique), objet(3, **generique)], ORDONNANCE, AUJOURDHUI)
+    assert r["niveau_global"] == "conforme"
+
+
+def test_mauvaise_forme_critique():
+    o = lire_ordonnance('{"lignes": [{"substance": "diazépam", "dosage": "10 mg/2 ml", "forme": "solution injectable"}]}')
+    comprime = dict(nom="VALIUM 10 mg, comprimé sécable", substance="DIAZÉPAM", dosage="10 mg/2 ml", forme="comprimé sécable")
+    r = comparer([objet(1, **comprime)], o, AUJOURDHUI)
+    assert "mauvaise_forme" in codes(r) and r["validation_bloquee"]
+
+
+def test_forme_prescrite_plus_generale_acceptee():
+    o = lire_ordonnance('{"lignes": [{"substance": "ibuprofène", "dosage": "400 mg", "forme": "comprimé"}]}')
+    ibu = dict(nom="IBUPROFENE DEMO 400 mg", substance="IBUPROFÈNE", dosage="400 mg", forme="comprimé pelliculé")
+    assert comparer([objet(1, **ibu)], o, AUJOURDHUI)["niveau_global"] == "conforme"
+
+
+def test_en_direct_ligne_en_attente_puis_manquante_en_fin_de_lot():
+    en_direct = comparer([objet(1, **PARA)], ORDONNANCE, AUJOURDHUI, final=False)
+    assert "manquant" not in codes(en_direct)
+    assert [l["etat"] for l in en_direct["lignes"]] == ["complet", "en_attente"]
+    fin = comparer([objet(1, **PARA)], ORDONNANCE, AUJOURDHUI, final=True)
+    assert "manquant" in codes(fin)
+
+
+def test_quantite_en_trop_signalee_en_direct():
+    r = comparer([objet(1, **PARA), objet(2, **PARA)], ORDONNANCE, AUJOURDHUI, final=False)
+    assert "quantite" in codes(r) and r["lignes"][0]["etat"] == "excedent"
+
+
+def test_ordonnance_completee_par_la_bdpm():
+    import config
+    from comparaison.ordonnance import completer_avec_bdpm
+    from traitement.bdpm import BDPM
+
+    o = lire_ordonnance('{"lignes": [{"nom": "Paracetamol demo", "dosage": "1000 mg", "quantite": 1}]}')
+    completer_avec_bdpm(o, BDPM(config.DOSSIER_BDPM_DEMO))
+    assert o["lignes"][0]["substance"] and o["lignes"][0]["substance_deduite"]

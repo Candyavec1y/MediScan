@@ -39,6 +39,7 @@ class BDPM:
     def __init__(self, dossier: Path):
         self.dossier = Path(dossier)
         self.denominations: dict[str, str] = {}          # CIS -> dénomination
+        self.formes: dict[str, str] = {}                 # CIS -> forme pharmaceutique
         self.cip13_vers_cis: dict[str, str] = {}
         self.compositions: dict[str, list[dict]] = {}    # CIS -> [{substance, dosage}]
         self.par_nom_court: dict[str, list[str]] = defaultdict(list)
@@ -65,6 +66,7 @@ class BDPM:
             if len(colonnes) >= 2:
                 cis, denomination = colonnes[0].strip(), colonnes[1].strip()
                 self.denominations[cis] = denomination
+                self.formes[cis] = colonnes[2].strip() if len(colonnes) > 2 else ""
                 self.par_nom_court[nom_court(denomination)].append(cis)
 
         for colonnes in _lire_tsv(self.dossier / "CIS_CIP_bdpm.txt"):
@@ -112,6 +114,7 @@ class BDPM:
             "nom": nom,
             "substance": " + ".join(c["substance"] for c in compo),
             "dosage": dosage,
+            "forme": self.formes.get(cis, ""),
         }
 
     def par_cip13(self, cip13: str) -> dict | None:
@@ -187,6 +190,7 @@ class BDPM:
             candidats = [cis for cis in candidats if comptes[cis] == meilleur]
 
         fiches = [self.fiche(cis) for cis in candidats]
+        formes = {f["forme"] for f in fiches}
         substances = {f["substance"] for f in fiches}
         dosages = {f["dosage"] for f in fiches}
         unique = len(fiches) == 1
@@ -200,6 +204,7 @@ class BDPM:
             "nom": fiches[0]["nom"] if unique else nom,
             "substance": next(iter(substances)) if len(substances) == 1 else "",
             "dosage": next(iter(dosages)) if len(dosages) == 1 and not remarque else "",
+            "forme": next(iter(formes)) if len(formes) == 1 else "",
             "score": round(float(score) / 100, 3),
             "ambigu": ambigu,
             "remarque": remarque,
