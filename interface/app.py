@@ -3,13 +3,14 @@
 Lancer depuis la racine du dépôt :
     python -m interface.app
 puis ouvrir http://127.0.0.1:5050
+
+Pages : Lancement (machine, digiCamControl), Simulation (photos importées), Historique.
 """
 import logging
-import time
+import re
 from pathlib import Path
 
-import cv2
-from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
+from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 
 import config
 from comparaison.comparateur import LIBELLES
@@ -17,23 +18,29 @@ from comparaison.ordonnance import OrdonnanceInvalide
 
 from .lancements import GestionnaireLancements
 
-ETATS = {"pret": "Prêt", "demarrage": "Démarrage", "mesure": "Mesure du décalage", "acquisition": "Lecture en cours",
-         "fin": "Fin du lot", "termine": "Terminé", "arrete": "Arrêté", "erreur": "Erreur", "en_cours": "En cours"}
+ETATS = {"pret": "Prêt", "demarrage": "Démarrage", "fond": "Photo de référence", "acquisition": "Prises de vue",
+         "analyse": "Analyse", "termine": "Terminé", "arrete": "Arrêté", "erreur": "Erreur", "en_cours": "En cours"}
+PHOTOS_DEMO_PAR_OBJET = 2       # deux faces par objet, comme les deux caméras
 
 
 def creer_app(gestionnaire: GestionnaireLancements | None = None) -> Flask:
     app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024        # photos importées : 500 Mo au plus
     gestionnaire = gestionnaire or GestionnaireLancements()
     app.config["gestionnaire"] = gestionnaire
 
     @app.context_processor
     def variables():
-        return {"LIBELLES": LIBELLES, "ETATS": ETATS, "SOURCE": config.SOURCE}
+        return {"LIBELLES": LIBELLES, "ETATS": ETATS}
 
     # --- Pages ------------------------------------------------------------
     @app.get("/")
     def accueil():
         return render_template("index.html", page="accueil")
+
+    @app.get("/simulation")
+    def simulation():
+        return render_template("simulation.html", page="simulation")
 
     @app.get("/historique")
     def historique():
@@ -50,25 +57,6 @@ def creer_app(gestionnaire: GestionnaireLancements | None = None) -> Flask:
     def photo(identifiant, chemin):
         return send_from_directory(config.DOSSIER_PHOTOS / Path(identifiant).name, chemin)
 
-    @app.get("/flux.mjpg")
-    def apercu():
-        """Aperçu en direct (MJPEG, environ 10 images/s, réduit à TAILLE_APERCU de large)."""
-        def images():
-            dernier = None
-            while True:
-                cadre = gestionnaire.flux.dernier
-                if cadre is not None and cadre is not dernier:
-                    dernier = cadre
-                    image = cadre.image
-                    echelle = config.TAILLE_APERCU / image.shape[1]
-                    if echelle < 1:
-                        image = cv2.resize(image, None, fx=echelle, fy=echelle, interpolation=cv2.INTER_AREA)
-                    ok, jpeg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
-                    if ok:
-                        yield b"--image\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg.tobytes() + b"\r\n"
-                time.sleep(0.1)
-        return Response(images(), mimetype="multipart/x-mixed-replace; boundary=image")
-
     # --- API --------------------------------------------------------------
     @app.post("/api/ordonnance")
     def importer_ordonnance():
@@ -76,9 +64,8 @@ def creer_app(gestionnaire: GestionnaireLancements | None = None) -> Flask:
         if not fichier:
             return jsonify(erreur="Aucun fichier reçu"), 400
         try:
-            contenu = fichier.read().decode("utf-8-sig")
-            return jsonify(gestionnaire.importer_ordonnance(contenu, fichier.filename or "ordonnance.json"))
-        except (OrdonnanceInvalide, UnicodeDecodeError) as e:
+            return jsonify(gestionnaire.importer_ordonnance(fichier.read(), fichier.filename or "ordonnance.json"))
+        except OrdonnanceInvalide as e:
             return jsonify(erreur=f"Ordonnance invalide : {e}"), 400
 
     @app.delete("/api/ordonnance")
@@ -90,6 +77,33 @@ def creer_app(gestionnaire: GestionnaireLancements | None = None) -> Flask:
     def lancer():
         try:
             return jsonify(id=gestionnaire.lancer())
+        except RuntimeError as e:
+            return jsonify(erreur=str(e)), 409
+
+    @app.post("/api/simulation")
+    def simuler():
+        """Photos envoyées sous les champs objet-1, objet-2… (une ou plusieurs par objet)."""
+        cles = sorted((k for k in request.files if re.fullmatch(r"objet-\d+", k)), key=lambda k: int(k[6:]))
+        objets = [[(f.filename or "photo.jpg", f.read()) for f in request.files.getlist(k)] for k in cles]
+        try:
+            return jsonify(id=gestionnaire.simuler(objets))
+        except ValueError as e:
+            return jsonify(erreur=str(e)), 400
+        except RuntimeError as e:
+            return jsonify(erreur=str(e)), 409
+
+    @app.post("/api/simulation/demo")
+    def simuler_demo():
+        """Simulation avec les photos de démonstration (acquisition/photos/demo)."""
+        objets = []
+        for dossier in sorted(config.DOSSIER_DEMO.glob("objet_*")):
+            photos = sorted(dossier.glob("*.jpg"))
+            pas = max(1, len(photos) // PHOTOS_DEMO_PAR_OBJET)
+            objets.append([(p.name, p.read_bytes()) for p in photos[::pas][:PHOTOS_DEMO_PAR_OBJET]])
+        try:
+            return jsonify(id=gestionnaire.simuler(objets))
+        except ValueError:
+            return jsonify(erreur="Photos de démo absentes : python outils/generer_demo.py"), 400
         except RuntimeError as e:
             return jsonify(erreur=str(e)), 409
 

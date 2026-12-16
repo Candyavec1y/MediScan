@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block titre %}MediScan · Simulation{% endblock %}
+{% block contenu %}
+{% include "morceaux/alerte.html" %}
+<h1>Simulation à partir de photos</h1>
+<p class="doux">Le prototype n'a pas encore ses caméras : on photographie les médicaments au téléphone et on
+  importe les JPEG ici. Ils passent dans exactement la même chaîne que les photos de la machine.</p>
+{% include "morceaux/chaine.html" %}
+
+<ul class="voyants" aria-label="État du poste">
+  <li id="voyant-bdpm"><span class="voyant"></span> <span class="libelle">BDPM et OCR</span> <span class="doux detail"></span></li>
+</ul>
+
+<div class="grille">
+  <section class="carte">
+    <h2>Photos</h2>
+    <label class="depot" id="depot-photos">
+      <input type="file" id="fichiers-photos" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple>
+      <strong>Importer des photos</strong><br>
+      <span class="doux">JPEG · cliquer ou déposer les fichiers ici</span>
+    </label>
+    <p class="doux petit">Ou un dossier dont chaque sous-dossier est un objet :
+      <label class="bouton lien"><input type="file" id="dossier-photos" webkitdirectory hidden>choisir un dossier</label></p>
+    <label class="regroupement">Regrouper les photos :
+      <select id="par-objet">
+        <option value="1">1 photo = 1 objet</option>
+        <option value="2">2 photos par objet (deux caméras, deux faces)</option>
+        <option value="3">3 photos par objet</option>
+        <option value="4">4 photos par objet</option>
+        <option value="0">toutes les photos = 1 objet</option>
+      </select>
+    </label>
+    <ol class="objets-simulation" id="objets"></ol>
+    <div class="commandes-simulation">
+      <button class="bouton" id="analyser" disabled>Lancer l'analyse</button>
+      <button class="bouton secondaire" id="demo">Essayer avec les photos de démo</button>
+      <button class="bouton lien" id="vider" hidden>Tout retirer</button>
+      <button class="bouton lien" id="arret" hidden>Arrêter</button>
+    </div>
+    <div class="statut">
+      <div class="etat" id="etat">Prêt</div>
+      <div class="doux" id="message"></div>
+      <div class="barre" id="barre" hidden><span></span></div>
+      <p id="lien-rapport" hidden><a class="bouton secondaire" href="#">Voir le détail de l'analyse et corriger</a></p>
+    </div>
+  </section>
+
+  {% include "morceaux/ordonnance.html" %}
+</div>
+
+{% include "morceaux/resultats.html" %}
+{% endblock %}
+{% block scripts %}
+<script>const ETATS = {{ ETATS | tojson }}; const LIBELLES = {{ LIBELLES | tojson }}; const SOURCE_PAGE = "simulation";</script>
+<script src="{{ url_for('static', filename='js/commun.js') }}"></script>
+<script src="{{ url_for('static', filename='js/simulation.js') }}"></script>
+{% endblock %}

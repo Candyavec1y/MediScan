@@ -1,0 +1,54 @@
+{# Détail de l'analyse d'un objet (variable obj) : ce que chaque étape a produit. #}
+{% set d = obj.details %}
+<details class="details-objet">
+  <summary>Détail de l'analyse de l'objet {{ obj.objet }} : photos → Datamatrix → texte → champs → médicament</summary>
+
+  <h3>1 à 4. Photo par photo</h3>
+  <div class="photos-detail">
+  {% for p in d.photos %}
+    <div class="photo-detail {{ 'ecartee' if not p.retenue }}">
+      <a href="/photos/{{ l.id }}/{{ p.image }}" target="_blank"><img src="/photos/{{ l.id }}/{{ p.image }}" alt="{{ p.image }}" loading="lazy"></a>
+      <div>
+        <p><strong>{{ p.image.split('/')[-1] }}</strong>
+          · netteté {{ p.nettete if p.nettete is defined else '—' }}
+          · {% if p.retenue %}<span class="ok">retenue</span>{% if p.raison %} (seule photo, {{ p.raison }}){% endif %}
+            {% else %}<span class="ko">écartée : {{ p.raison }}</span>{% endif %}</p>
+        {% if p.retenue %}
+        <p><b>Datamatrix (zxing-cpp)</b> :
+          {% if p.datamatrix %}<code>{{ p.datamatrix | join(' | ') }}</code>{% else %}<span class="doux">aucun lu</span>{% endif %}</p>
+        {% if p.ocr_saute %}
+        <p class="doux">OCR non lancé : le Datamatrix donne déjà tout (gain de temps).</p>
+        {% elif p.texte is defined %}
+        <p><b>OCR (PaddleOCR)</b>{% if p.orientation %}, photo tournée de {{ p.orientation }}°{% endif %} :
+          {% if p.texte %}{{ p.texte | length }} ligne(s){% else %}<span class="doux">aucun texte</span>{% endif %}</p>
+        {% if p.texte %}<ul class="texte-ocr">{% for t in p.texte %}<li><code>{{ t[0] }}</code> <span class="doux">{{ (t[1] * 100) | round | int }} %</span></li>{% endfor %}</ul>{% endif %}
+        <p><b>Champs extraits</b> :
+          {% for champ, valeurs in p.champs.items() %}{{ champ }} {% if valeurs %}{% for v in valeurs %}<code>{{ v[0] }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}<span class="doux">—</span>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+
+  <h3>5. Fusion des photos</h3>
+  <table class="compact">
+    <thead><tr><th>Champ</th><th>Valeur retenue</th><th>Source</th><th>Confiance</th></tr></thead>
+    <tbody>
+    {% for champ, f in d.fusion.items() %}
+      <tr><td>{{ champ }}</td><td class="code">{{ f.valeur or '—' }}</td><td>{{ f.source or '—' }}</td>
+        <td>{{ (f.confiance * 100) | round | int }} %</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h3>6. Identification dans la BDPM</h3>
+  {% set i = d.identification %}
+  {% if i.methode %}
+  <p>Par {{ i.methode }}{% if i.candidat %} : <strong>{{ i.candidat }}</strong>{% endif %}
+    · score {{ (i.score * 100) | round | int }} %{% if i.remarque %} · <span class="ko">{{ i.remarque }}</span>{% endif %}</p>
+  {% else %}
+  <p class="doux">Aucun CIP13 ni nom reconnu : le médicament reste à identifier à la main.</p>
+  {% endif %}
+  <p class="doux">Durées : {% for etape, s in d.durees_s.items() %}{{ etape.replace('_', ' ') }} {{ s }} s{% if not loop.last %} · {% endif %}{% endfor %}</p>
+</details>

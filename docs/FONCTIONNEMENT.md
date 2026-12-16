@@ -1,153 +1,156 @@
 # Comment fonctionne MediScan
 
-Ce document explique le logiciel de bout en bout : ce qui tourne sur le Mac, ce qui se
-passe pendant un lancement, et comment chaque exigence du cahier des charges (E1 à E12)
-est prise en charge.
+Ce document explique la chaîne complète, de la photo au rapport validé. Les exigences
+(E1 à E13) sont celles du [cahier des charges de l'imagerie](CAHIER_DES_CHARGES_IMAGERIE.md).
 
 ## 1. Vue d'ensemble
 
 ```
-             réseau local (câble USB, partage de connexion)
-iPhone ───────────── SRT ─────────────> MediaMTX ── RTSP local ──> fil de CAPTURE
-Blackmagic Camera                        (Mac)                      │ une image = un « cadre »
-                                                                     v
-Arduino <──── USB ────> fil d'ÉCOUTE ARDUINO                    fil de TRI (Rattacheur)
- MARCHE / ARRET / LED     DEBUT n, FIN n,                          │ QR de pale -> objet
- DEBUT n / FIN n          FIN_LOT, ARRET_URGENCE ──────────────────>│ netteté, case du tour, Datamatrix
-                                                                    │ objet terminé
-                                                                    v
-                                                               fil d'ANALYSE ──> PROCESSUS D'ANALYSE
-                                                                    │  archive les images   (BDPM + PaddleOCR)
-                                                                    │  <── résultat JSON ──
-                                                                    v
-                                                               comparaison à l'ordonnance (en direct)
-                                                                    v
-                                                               interface web (rafraîchie 2 fois par seconde)
+                       ┌──────────── Machine (page Lancement) ────────────┐
+ 2 appareils photo ─USB─► digiCamControl ─JPEG─► objet_XXX/cam1.jpg, cam2.jpg
+                       └──────────────────────────────────────────────────┘
+                       ┌──────────── Prototype (page Simulation) ─────────┐
+ photos du téléphone ─────── import dans le site ─► objet_XXX/photo_01.jpg …
+                       └──────────────────────────────────────────────────┘
+                                         │ photos d'un objet
+                                         ▼
+               processus d'ANALYSE (BDPM + PaddleOCR chargés une fois)
+      1 tri ─► 2 Datamatrix ─► 3 OCR ─► 4 extraction ─► 5 fusion ─► 6 identification
+                                         │ résultat de l'objet (JSON + détail des étapes)
+                                         ▼
+ ordonnance PDF ─► lignes ─────► 7 COMPARAISON en direct ─► l'ordonnance se coche,
+ (texte ou OCR)   (+ BDPM)                                  alerte si écart critique
+                                         │
+                                         ▼
+                fin du lot ─► rapport par urgence ─► corrections ─► validation
 ```
 
-Plusieurs tâches tournent en parallèle, pour que l'analyse d'un objet ne ralentisse jamais
-la réception des images du suivant :
+Les deux sources de photos (machine et simulation) aboutissent au **même traitement** : ce qui
+est testé avec les photos du téléphone est exactement ce qui tournera sur la machine.
 
-| Tâche | Où | Rôle |
+## 2. Les programmes qui tournent en même temps
+
+| Fil ou processus | Fichier | Rôle |
 |---|---|---|
-| Capture | `acquisition/flux.py` | lit le flux vidéo en continu, signale les coupures, se reconnecte |
-| Écoute Arduino | `interface/lancements.py` | reçoit DEBUT / FIN / FIN_LOT / ARRET_URGENCE à tout moment |
-| Tri | `traitement/direct.py` | rattache chaque image à son objet, garde les plus nettes |
-| Analyse | `interface/lancements.py` | archive les images, envoie l'objet au processus d'analyse, compare |
-| Processus d'analyse | `traitement/travailleur.py` | OCR, fusion, BDPM : un processus à part, car l'OCR occupe le processeur |
-| Interface | `interface/app.py` | pages web, API, aperçu vidéo |
+| Serveur web | `interface/app.py` | pages et API ; l'interface l'interroge toutes les 0,5 s pendant un lot |
+| Voyant caméras | `interface/lancements.py` | interroge digiCamControl toutes les 3 s, sans bloquer l'interface |
+| Lancement | `interface/lancements.py` | produit les photos : prises de vue (machine) ou import (simulation) |
+| Analyse | `interface/lancements.py` | envoie chaque objet au processus d'analyse, compare à l'ordonnance |
+| Processus d'analyse | `traitement/travailleur.py` | processus séparé : tri, Datamatrix, OCR, BDPM |
 
-## 2. Au démarrage de l'application
+L'OCR occupe le processeur plusieurs secondes par photo. Dans un processus séparé, il ne
+ralentit ni l'interface ni les prises de vue : l'objet précédent est analysé pendant que le
+suivant est photographié.
 
-`python -m interface.app` (ou `MEDISCAN_SOURCE=srt python -m interface.app` sur le vrai banc) :
+## 3. Au démarrage
 
-1. **Flux vidéo** ouvert tout de suite : l'aperçu s'affiche avant même le lancement, pour
-   régler la netteté. Le voyant « Flux vidéo » montre la résolution et la cadence reçues.
-2. **Arduino** recherché sur les ports USB (`/dev/cu.usbmodem…`), avec reconnexion automatique
-   si le câble est débranché. Le bouton d'arrêt physique est donc écouté en permanence.
-3. **BDPM** chargée en mémoire (environ 15 000 spécialités), et **processus d'analyse** démarré :
-   il charge à son tour la BDPM et PaddleOCR (quelques secondes). Le voyant « BDPM » passe au vert
-   quand tout est prêt.
+`python -m interface.app`, puis http://127.0.0.1:5050 :
 
-En simulation (`SOURCE = "simulation"`, par défaut), le flux et l'Arduino sont remplacés par
-le banc virtuel (§ 9) : tout le reste du code est identique.
+1. la **BDPM** est chargée en mémoire (pour compléter les ordonnances) ;
+2. le **processus d'analyse** démarre et charge à son tour la BDPM et PaddleOCR (quelques
+   secondes) : voyant « BDPM » vert quand c'est prêt, orange si seule la mini-BDPM de démo
+   est présente (`python outils/telecharger_bdpm.py` pour la vraie) ;
+3. **digiCamControl** est interrogé : voyant « Caméras » vert s'il répond avec ses appareils.
+   Sur un Mac ou sans caméras, il reste rouge : seule la Simulation est utilisable.
 
-## 3. Un lancement, pas à pas
+## 4. Importer l'ordonnance
 
-1. **Import de l'ordonnance** (JSON ou CSV). Si une ligne ne donne que le nom commercial
-   (« Valium »), la molécule est retrouvée dans la BDPM, car la comparaison se fait sur la molécule.
-2. **Lancer** :
-   1. *Mesure du décalage du flux* : le Mac envoie `LED` à l'Arduino et note l'heure ; il
-      surveille la zone de la LED dans l'image (`ZONE_LED`) et note l'heure d'arrivée du flash.
-      L'écart est le décalage du flux (environ 1 s en SRT). Si le flash n'est pas vu, la valeur
-      par défaut `DECALAGE_DEFAUT_S` est prise et une alerte jaune le signale.
-   2. *Tri* : le Rattacheur s'abonne au flux (§ 4 et § 5).
-   3. *Marche* : le Mac envoie `MARCHE`. La roue tourne, les objets passent un par un.
-3. **Pendant le lancement**, pour chaque objet :
-   - l'Arduino envoie `DEBUT n` quand l'objet entre dans la zone de lecture, `FIN n` quand il sort ;
-   - les images de l'objet sont triées au fil de l'eau ;
-   - l'objet est **terminé** quand la pale suivante apparaît à l'image, ou à l'heure de
-     `FIN n` + décalage + marge (`MARGE_FIN_OBJET_S`), selon ce qui arrive en premier ;
-   - il part en **analyse** pendant que l'objet suivant roule ;
-   - son résultat s'affiche, il est **comparé à l'ordonnance**, qui se coche ;
-   - en cas d'**écart critique** : bandeau rouge, bip sonore et, si `ARRET_AUTO_CRITIQUE`
-     (à confirmer), ordre `ARRET` à la machine.
-4. **Fin du lot** : message `FIN_LOT` de l'Arduino, ou bouton « Terminer le lot ». Le Mac
-   attend les dernières images (décalage + marge), envoie `ARRET`, termine l'analyse des
-   objets en attente, puis établit le **rapport final** : les lignes de l'ordonnance non
-   trouvées passent en « manquant ».
-5. **Arrêt d'urgence** (bouton de l'interface ou bouton physique) : `ARRET` immédiat, le lot
-   est marqué « interrompu ». Les objets déjà lus sont analysés et gardés, mais un lot
-   interrompu ne peut pas être validé.
-6. **Rapport, corrections et validation** : voir § 8.
+Bloc « Ordonnance » des pages Lancement et Simulation. Formats acceptés : **PDF**, JSON, CSV.
 
-## 4. Rattacher chaque image au bon objet (E8)
+Un PDF ([comparaison/ordonnance_pdf.py](../comparaison/ordonnance_pdf.py)) est lu ainsi :
 
-Le flux arrive avec environ une seconde de retard, et ce retard varie : l'heure d'arrivée
-d'une image ne suffit pas pour savoir à quel objet elle appartient. Chaque pale de la roue
-porte donc un **QR code « PALE-07 »**, visible dans le champ à côté de l'objet qu'elle pousse.
+1. **texte du PDF** (pypdfium2) : un PDF imprimé par un logiciel médical contient son texte,
+   lu sans erreur ;
+2. si le PDF n'a presque pas de texte (moins de `CARACTERES_MIN_PDF` caractères), c'est un
+   **scan** : chaque page est rendue en image et lue par **PaddleOCR** dans le processus
+   d'analyse ;
+3. **analyse des lignes** :
+   - une ligne qui contient un dosage (« 500 mg », « 10 mg/2 ml », « 4 mg/50 mg par 10 ml »)
+     est un médicament : le **nom** est le texte avant le dosage (numérotation retirée), la
+     **molécule** celle écrite entre parenthèses (« Valium (diazépam) »), la **forme** une forme
+     connue (comprimé, gélule, solution injectable…) ;
+   - la **quantité** vient de « 2 boîtes », « Qté : 2 », « x 2 » sur la ligne ou les lignes de
+     posologie qui suivent ; « 1 comprimé matin et soir » est une posologie, pas une quantité ;
+     1 par défaut ;
+   - en-tête : date (JJ/MM/AAAA), prescripteur (« Dr … »), patient (« Patient : … », « Mme … ») ;
+   - l'OCR d'un scan perd souvent les accents (« comprim », « gølule ») : les formes sont
+     comparées avec et sans lettres accentuées ;
+4. la **molécule** de chaque ligne est complétée par la BDPM : à partir du nom commercial
+   (« Doliprane » → paracétamol), ou du nom en DCI même abîmé (« Paractamol » → PARACÉTAMOL).
 
-Pour chaque image ([traitement/direct.py](../traitement/direct.py)) :
+Les lignes comprises s'affichent : **il faut les vérifier**, car une ordonnance est écrite
+librement. Le texte d'origine de chaque ligne apparaît au survol.
 
-- le QR est cherché sur une image réduite (rapide) ;
-- **aucun QR lisible** : l'image est écartée (pale cachée, image floue, entre deux objets) ;
-- **deux pales différentes visibles** : l'image est écartée, car elle est ambiguë ;
-- **même pale que l'objet en cours** : l'image est ajoutée à cet objet ;
-- **nouvelle pale** : il faut la lire sur `CADRES_CONFIRMATION_PALE` (3) images de suite
-  avant de commencer un nouvel objet. Une lecture isolée (reflet, transition) ne crée pas
-  d'objet fantôme.
+## 5. Produire les photos
 
-On préfère perdre une image que l'attribuer au mauvais objet : sur la trentaine d'images
-par tour, 6 à 8 suffisent.
+### 5a. Machine : bouton « Lancer » (digiCamControl)
 
-**Contrôle croisé avec l'Arduino** : chaque objet retient le numéro du dernier `DEBUT n`
-arrivé avant lui (heure du message + décalage). Si ce numéro diffère du numéro de l'objet
-vu par la caméra, l'objet passe « à vérifier ». En fin de lot, les nombres d'objets vus par
-la caméra et annoncés par l'Arduino sont comparés.
+[acquisition/digicam.py](../acquisition/digicam.py), [acquisition/presence.py](../acquisition/presence.py).
+Installation : [DIGICAMCONTROL.md](DIGICAMCONTROL.md).
 
-## 5. Choisir les images : toute la surface, et nettes (E1, E2)
+1. **Référence** : chaque caméra photographie le plexiglas vide (`fond/fond_cam1.jpg`…).
+2. **Prises de vue** : toutes les `INTERVALLE_CAPTURE_S`, MediScan envoie un ordre `capture`
+   à chaque appareil, l'un juste après l'autre, avec le chemin du fichier à écrire. Il attend
+   que les deux JPEG soient entièrement écrits (taille stable et marqueur de fin de JPEG).
+3. **Présence** : chaque photo est comparée à la référence de sa caméra (image réduite et
+   floutée, écart moyen des pixels). Si aucune ne dépasse `SEUIL_PRESENCE`, la paire est
+   **vide** : supprimée sans analyse. Sinon, c'est un **objet** : la paire est rangée dans
+   `objet_XXX/cam1.jpg` et `cam2.jpg` et part en analyse (E1, E8).
+4. **Fin** : bouton « Terminer le lot », ou `CAPTURES_VIDES_FIN` paires vides de suite si ce
+   réglage est activé. Le bouton « Arrêt d'urgence » interrompt le lot (il ne pourra pas être
+   validé).
 
-Le tour de l'objet (`DUREE_TOUR_S`) est découpé en `IMAGES_RETENUES` (8) **cases**. Chaque
-image tombe dans une case selon le temps écoulé depuis le début de l'objet. Dans chaque case,
-on garde l'image la plus **nette** (variance du Laplacien, avec le QR et la LED masqués pour
-ne mesurer que l'objet). Les images retenues sont ainsi réparties sur toute la circonférence.
-Sous `SEUIL_NETTETE`, une image n'est jamais retenue. À la fin, les doublons (objet qui n'a pas
-tourné) sont retirés grâce à une empreinte d'image (dHash).
+Si digiCamControl ne répond plus ou qu'une photo n'arrive pas, le lot s'arrête en erreur avec
+une alerte : on ne continue jamais à l'aveugle.
 
-Quand une case reçoit une meilleure image, le **Datamatrix** est cherché tout de suite sur
-une version réduite de l'image. S'il n'est pas trouvé ainsi, le processus d'analyse réessaie
-en pleine résolution.
+### 5b. Prototype : onglet « Simulation »
 
-Si le tri prend du retard (plus de `TRI_FILE_MAX` images en attente), les nouvelles images
-sont sautées et comptées : jamais mal attribuées.
+1. Importer les photos JPEG (ou PNG) : par fichiers, ou par dossier (un sous-dossier par objet).
+2. Choisir le regroupement : 1 photo = 1 objet, 2 photos par objet (comme les deux caméras),
+   3, 4, ou toutes en un seul objet. On peut ensuite fusionner un objet avec le précédent ou
+   le retirer.
+3. **Lancer l'analyse**. Les photos sont rangées dans `objet_XXX/photo_01.jpg`… (le JPEG
+   d'origine, sans recompression) et envoyées une à une au même traitement que la machine.
+4. « Essayer avec les photos de démo » lance trois objets fictifs (`acquisition/photos/demo`).
 
-## 6. Analyser un objet (processus d'analyse)
+La barre de progression indique l'objet en cours d'analyse ; les résultats et l'ordonnance se
+mettent à jour à chaque objet.
 
-Les images retenues sont d'abord **archivées** dans `acquisition/photos/<lancement>/objet_XXX/`
-(E11), puis le processus d'analyse ([traitement/travailleur.py](../traitement/travailleur.py),
-[traitement/pipeline.py](../traitement/pipeline.py)) enchaîne :
+## 6. Analyser un objet
 
-1. **Datamatrix** (zxing-cpp) : s'il est lu, il donne le CIP13, le lot et la péremption (norme GS1).
-   C'est la source prioritaire.
-2. **Texte** (PaddleOCR). L'image droite est lue d'abord ; si elle donne peu de texte, l'image
-   est tournée d'un quart de tour dans chaque sens (le texte des ampoules court souvent dans la
-   longueur). Le sens trouvé est gardé pour les images suivantes du même objet. Si le Datamatrix
-   est complet, le texte n'est lu que sur `IMAGES_OCR_SI_DATAMATRIX` (2) images, pour le contrôle
-   croisé : c'est un gain de temps important.
-3. **Extraction** : lot et péremption repérés par leurs mots-clés (LOT, EXP, PER…), même abîmés
-   par l'OCR (« Lt: », « EP: »). Les dates sont mises au format MM/AAAA ; une année hors de
-   2010-2060 est refusée (« 10.00 ml » n'est pas une date).
-4. **Fusion** : pour chaque champ, la valeur la plus fréquente, puis la mieux notée. Désaccord
-   entre Datamatrix et texte : le Datamatrix l'emporte et l'objet passe « à vérifier ».
-5. **Identification** dans la BDPM : par le CIP13 ; sinon par une recherche approchée sur les
-   mots lus (rapidfuzz), départagée par le dosage lu, puis par les mots de la forme
-   (« libération modifiée »). La molécule vient du fichier de composition, la forme du fichier
-   des spécialités. **Si plusieurs dosages restent possibles, le dosage reste vide** (E6).
-   **Si le dosage lu n'existe pas pour le nom trouvé, le nom n'est pas retenu** (E5) :
-   l'objet reste non identifié et l'alerte cite le nom proche. Exemple réel : « énoxapare
-   40 mg » lu sur une seringue Lovenox rapprochait NOXAP, un gaz médicinal.
-6. **Résultat** : `resultats/<lancement>/objets/objet_XXX.json`, avec les images retenues, le
-   numéro de pale, le numéro Arduino et le délai d'affichage (`delai_s`, E9).
+[traitement/pipeline.py](../traitement/pipeline.py), exécuté dans le processus d'analyse.
+
+1. **Tri** ([nettete.py](../traitement/nettete.py)) : chaque photo reçoit un score de
+   **netteté** (variance du Laplacien sur les zones les plus détaillées, indépendante de la
+   résolution). Une photo sous `SEUIL_NETTETE` est écartée comme floue ; deux photos presque
+   identiques (empreinte dHash) sont des **doublons** : on garde la plus nette. Si toutes
+   sont floues, la moins floue est gardée quand même, avec une alerte.
+2. **Datamatrix** (zxing-cpp) : s'il est lu, il donne le CIP13, le lot et la péremption
+   (norme GS1). C'est la source prioritaire.
+3. **OCR** (PaddleOCR) : la photo droite est lue d'abord ; si elle donne peu de texte, elle est
+   tournée d'un quart de tour dans chaque sens (le texte des ampoules court souvent dans la
+   longueur). Le sens trouvé est gardé pour les autres photos du même objet. Si le Datamatrix
+   est complet, le texte n'est lu que sur `IMAGES_OCR_SI_DATAMATRIX` (2) photos, pour le
+   contrôle croisé.
+4. **Extraction** ([extraction.py](../traitement/extraction.py)) : lot et péremption repérés
+   par leurs mots-clés (LOT, EXP, PER…), même abîmés par l'OCR (« Lt: », « EP: ») ; dosages
+   (« 500 mg »). Les dates sont mises au format MM/AAAA ; une année hors de 2010-2060 est
+   refusée (« 10.00 ml » n'est pas une date).
+5. **Fusion** ([fusion.py](../traitement/fusion.py)) : pour chaque champ, la valeur la plus
+   fréquente entre les photos, puis la mieux notée. Désaccord entre Datamatrix et texte : le
+   Datamatrix l'emporte et l'objet passe « à vérifier ».
+6. **Identification** ([bdpm.py](../traitement/bdpm.py)) : par le CIP13 ; sinon par une
+   recherche approchée des mots lus parmi les noms de la BDPM (rapidfuzz), départagée par le
+   dosage lu puis par les mots de la forme (« libération modifiée »).
+   - **Si plusieurs dosages restent possibles, le dosage reste vide** (E6).
+   - **Si le dosage lu n'existe pas pour le nom trouvé, le nom n'est pas retenu** (E6) : l'objet
+     reste non identifié et l'alerte cite le nom proche. Exemple réel : « énoxapare 40 mg » lu
+     sur une seringue Lovenox rapprochait NOXAP, un gaz médicinal.
+7. **Résultat** : `resultats/<lancement>/objets/objet_XXX.json`, avec les photos retenues, le
+   délai entre la photo et le résultat (`delai_s`, E9) et un bloc **`details`** : pour chaque
+   photo sa netteté, retenue ou non et pourquoi, le Datamatrix lu, le texte lu ligne par ligne
+   avec sa confiance, les champs extraits ; puis la fusion, l'identification et les durées
+   (E11). Ce détail s'affiche dans la page du lancement.
 
 ## 7. Comparer à l'ordonnance
 
@@ -163,31 +166,33 @@ pas « solution buvable ».
 
 | Niveau | Cas | Affichage |
 |---|---|---|
-| **Critique** | mauvais médicament (molécule ou forme), mauvais dosage, périmé | rouge, bandeau, bip, arrêt de la machine (à confirmer), bloque la validation |
+| **Critique** | mauvais médicament (molécule ou forme), mauvais dosage, périmé | rouge, bandeau, bip, bloque la validation ; sur la machine, arrête les prises de vue si `ARRET_AUTO_CRITIQUE` |
 | **Majeur** | manquant (en fin de lot), quantité incorrecte, péremption à moins de 6 mois | orange |
-| **À vérifier** | lot ou date illisible, désaccord entre lectures, non identifié, flux coupé pendant le passage, écart avec l'Arduino | jaune, contrôle humain demandé |
+| **À vérifier** | lot ou date illisible, désaccord entre lectures, non identifié, photos floues | jaune, contrôle humain demandé |
 | **Conforme** | tout correspond | vert |
 
 **En direct**, chaque objet est jugé dès son analyse et la liste de l'ordonnance se coche
 (« 1 / 2 · partiel », « trouvé », « en trop »). Une ligne pas encore vue reste « en attente » :
 elle ne passe en « manquant » qu'en fin de lot. Une unité en trop est signalée tout de suite.
-La quantité est un nombre d'unités (ampoules, flacons).
+La quantité est un nombre d'unités (boîtes, ampoules, flacons).
+
+En simulation, un écart critique n'interrompt pas l'analyse : on va au bout pour voir tous les
+résultats.
 
 ## 8. L'interface
 
-**Page de lancement** (`/`) :
+**Lancement** (`/`, la machine) : voyants Caméras et BDPM ; dernières photos des deux caméras ;
+compteurs (photos prises, paires vides, objets) ; boutons **Lancer**, **Arrêt d'urgence**,
+**Terminer le lot** ; ordonnance qui se coche ; résultats objet par objet ; alertes (bandeau
+rouge clignotant et bip pour un écart critique).
 
-- voyants : flux vidéo (résolution, cadence), Arduino, BDPM ;
-- image en direct (MJPEG, `/flux.mjpg`), numéro de l'objet en cours, décalage mesuré ;
-- boutons **Lancer**, **Arrêt d'urgence**, puis **Terminer le lot** pendant la lecture ;
-- ordonnance qui se coche au fil des objets ;
-- résultats objet par objet (le plus récent en haut), avec leur niveau et leur délai ;
-- alertes : bandeau rouge clignotant et bip pour un écart critique, bandeau orange si le flux
-  est coupé (E10).
+**Simulation** (`/simulation`, le prototype) : schéma de la chaîne de traitement avec ses
+outils ; import et regroupement des photos ; ordonnance ; barre de progression ; résultats en
+direct ; lien vers le détail de l'analyse.
 
-**Rapport d'un lancement** (`/lancement/<id>`) : rapport classé par urgence, mesures du
-lancement (durée, décalage, délai moyen et maximal, coupures, images écartées, contrôle croisé),
-objets lus avec leurs images, ordonnance avec les objets trouvés.
+**Rapport d'un lancement** (`/lancement/<id>`) : rapport classé par urgence ; mesures (durée,
+délai d'affichage moyen et maximal, photos prises et vides) ; objets lus avec leurs photos et,
+pour chacun, le **détail de l'analyse** dépliable ; ordonnance avec les objets trouvés.
 
 - **Corriger** : pour chaque objet, le pharmacien peut modifier le nom, la molécule, le dosage,
   la forme, le lot ou la péremption, avec un commentaire. Sans modification, l'objet est marqué
@@ -196,69 +201,44 @@ objets lus avec leurs images, ordonnance avec les objets trouvés.
 - **Valider** : refusé s'il reste un écart critique ou si le lot a été interrompu ; s'il reste
   des éléments « à vérifier », il faut cocher « J'ai contrôlé les éléments à vérifier ».
 
-**Historique** (`/historique`) : tous les lancements, avec date, patient, nombre d'objets,
-résultat, nombre de corrections et validation.
+**Historique** (`/historique`) : tous les lancements, avec date, source (machine ou
+simulation), patient, nombre d'objets, résultat, corrections et validation.
 
-## 9. Le banc simulé
+## 9. Ce qui est archivé (E11)
 
-[acquisition/simulation.py](../acquisition/simulation.py) permet de travailler sans matériel :
+```
+acquisition/photos/<lancement>/
+    fond/fond_cam1.jpg, fond_cam2.jpg       (machine : plexiglas vide)
+    objet_001/cam1.jpg, cam2.jpg            (machine) ou photo_01.jpg… (simulation)
+resultats/<lancement>/
+    lancement.json                          ordonnance, objets, alertes, rapport, corrections, validation
+    objets/objet_001.json                   résultat et détail de chaque étape
+```
 
-- l'**Arduino simulé** répond à `MARCHE` en faisant « passer » les objets de
-  `DOSSIER_SIMULATION` (un dossier `objet_XXX` par objet), avec `DEBUT n` / `FIN n` / `FIN_LOT` ;
-- le **flux simulé** montre les photos de l'objet en cours avec un retard de `SIM_DECALAGE_S`,
-  le QR code de sa pale à gauche, et la LED en haut à gauche quand `LED` est demandé.
+## 10. Tests
 
-Le rattachement, la mesure du décalage, l'analyse et la comparaison sont donc testés avec le
-même code que sur le vrai banc.
+`python -m pytest` (environ 1 min 30) :
 
-## Délai E9
+- `test_traitement.py` : Datamatrix GS1, extraction, fusion, BDPM, nom contredit par le dosage ;
+- `test_comparaison.py` : tous les niveaux d'écart, formes, quantités, direct et fin de lot ;
+- `test_ordonnance_pdf.py` : lignes d'ordonnance, PDF texte, PDF scanné, OCR sans accents ;
+- `test_acquisition.py` : digiCamControl contre un faux serveur (liste, capture, JPEG écrit en
+  deux temps, appareil absent, serveur injoignable), détection de présence ;
+- `test_bout_en_bout.py` : par l'API du site, avec le vrai OCR : ordonnance scannée, simulation
+  de démo puis correction et validation, simulation par import de photos, lot complet sur la
+  machine (faux digiCamControl : fond, 3 objets, prises vides, fin automatique), arrêt
+  automatique sur écart critique, arrêt d'urgence.
 
-E9 demande le résultat d'un objet au plus 3 s (à confirmer) après sa sortie de la zone de
-lecture. Mesure actuelle sur le Mac de développement, avec les modèles PaddleOCR « medium » :
-**2 à 3 s par image lue**. Avec un Datamatrix complet (2 images lues), un objet prend environ
-5 s. Sans Datamatrix, il faut lire les 6 à 8 images. Comme un objet passe en 1 à 2 s, les
-résultats s'accumulent : **E9 n'est pas tenu pour l'instant**. Le délai de chaque objet est
-mesuré et affiché (`delai_s`) pour suivre les progrès.
+## 11. Réglages à caler
 
-Pistes, par ordre de priorité :
-
-1. **Modèles OCR légers** : `MEDISCAN_OCR_DET=PP-OCRv5_mobile_det MEDISCAN_OCR_REC=latin_PP-OCRv5_mobile_rec`
-   (plusieurs fois plus rapides, à télécharger une fois). Vérifier que la précision suffit (E3 à E5).
-2. **Moins d'images lues** : arrêter l'OCR dès que nom, lot et péremption sont confirmés par
-   deux images.
-3. **OCR d'Apple** (framework Vision, via la bibliothèque `ocrmac`) : très rapide sur M1 grâce
-   au processeur neuronal. Il remplacerait PaddleOCR, ce qui est à discuter en équipe.
-4. **Ralentir la roue** : une cadence plus lente laisse plus de temps à l'analyse.
-
-## 10. Exigences du cahier des charges
-
-| Réf. | Exigence | Prise en charge | État |
-|---|---|---|---|
-| E1 | Toute la surface | 8 cases réparties sur le tour, une image retenue par case | à mesurer sur le banc |
-| E2 | ≥ 20 px/mm | mesuré avec `tester_flux.py --champ-mm` et la règle de la mire | à mesurer |
-| E3 | Lot ≥ 95 % | Datamatrix prioritaire, motifs LOT tolérants, vote | à mesurer (`evaluer.py`) |
-| E4 | Péremption ≥ 95 % | idem, dates normalisées MM/AAAA, années plausibles | à mesurer |
-| E5 | Médicament ≥ 98 % | CIP13, sinon recherche approchée nom + dosage + forme | à mesurer |
-| E6 | Ne jamais inventer | champ vide si illisible ou ambigu, « à vérifier » | fait, mesuré par `evaluer.py` (erreurs silencieuses) |
-| E7 | Écarts graves détectés | molécule, dosage, forme, péremption ; alerte + arrêt | fait, à valider avec des ordonnances piégées |
-| E8 | Images au bon objet | QR des pales, confirmation sur 3 images, images ambiguës écartées, contrôle croisé Arduino | fait, à mesurer |
-| E9 | Résultat ≤ 3 s | processus d'analyse séparé, délai mesuré par objet | **non tenu** avec l'OCR actuel (voir ci-dessus) |
-| E10 | Flux stable | capture dans son fil, reconnexion, coupures comptées, alerte, objets touchés « à vérifier » | fait, à mesurer |
-| E11 | Traçabilité | images retenues archivées, JSON par objet, corrections historisées | fait |
-| E12 | Confidentialité | flux en réseau local, tout le traitement sur le Mac, rien sur Internet | fait (la BDPM se télécharge une fois) |
-
-## 11. Réglages à caler sur le banc
-
-Tous dans [config.py](../config.py) :
+Dans [config.py](../config.py), marqués « À CALER » ou « À CONFIRMER » :
 
 | Réglage | Rôle | Comment le caler |
 |---|---|---|
-| `FLUX_URL` | adresse du flux sur le Mac | docs/INSTALLATION_SRT.md |
-| `NB_PALES` | nombre de pales numérotées | compter les pales de la roue |
-| `DUREE_TOUR_S` | durée d'un tour d'objet | filmer un objet marqué, ou calculer depuis la vitesse du moteur |
-| `ZONE_LED` | position de la LED dans l'image | capture de `tester_flux.py`, en fractions de la largeur et de la hauteur |
-| `SEUIL_LED` | hausse de luminosité du flash | `tester_flux.py --arduino` |
-| `SEUIL_NETTETE` | seuil de flou | scores affichés par `tester_flux.py --mire`, objet immobile puis en mouvement |
-| `MARGE_FIN_OBJET_S` | attente après FIN n + décalage | si les dernières images d'un objet manquent, l'augmenter |
-| `DELAI_CIBLE_S` | cible E9 | à confirmer en équipe |
-| `ARRET_AUTO_CRITIQUE` | arrêt de la machine sur écart critique | à confirmer en équipe |
+| `INTERVALLE_CAPTURE_S` | une paire de photos toutes les N s | vitesse de chute des médicaments |
+| `SEUIL_PRESENCE` | écart avec le fond qui signale un objet | écarts mesurés pour des prises vides et avec objet |
+| `CAPTURES_VIDES_FIN` | fin automatique du lot | choix d'équipe |
+| `SEUIL_NETTETE` | seuil de flou | `outils/verifier_photos.py` sur la mire, objet immobile puis en mouvement |
+| `DELAI_CIBLE_S` | délai visé (E9) | à confirmer avec l'équipe |
+| `ARRET_AUTO_CRITIQUE` | arrêt des prises de vue sur écart critique | à confirmer avec l'équipe |
+| `OCR_MODELE_*` | modèles OCR plus légers (vitesse) | comparer exactitude et délai avec `outils/evaluer.py` |

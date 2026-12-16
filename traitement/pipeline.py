@@ -1,13 +1,21 @@
-"""Enchaîne les 7 étapes du traitement d'un objet et écrit le résultat.
+"""Enchaîne les étapes du traitement d'un objet et écrit le résultat.
 
-Utilisation en ligne de commande (sur un dossier d'images déjà acquises) :
+    photos JPEG d'un objet (une par caméra, ou importées dans l'onglet Simulation)
+      1. tri          : netteté (variance du Laplacien), doublons (dHash)        -> photos retenues
+      2. Datamatrix   : zxing-cpp, décodage GS1                                  -> CIP13, lot, péremption
+      3. OCR          : PaddleOCR, avec recherche du sens de lecture             -> lignes de texte
+      4. extraction   : expressions régulières (« LOT », « EXP », dosages)       -> candidats par champ
+      5. fusion       : vote entre photos, Datamatrix prioritaire                -> une valeur par champ
+      6. identification : BDPM, par CIP13 ou recherche approchée (rapidfuzz)     -> médicament
+      7. résultat     : JSON de l'objet, avec le détail de chaque étape
+
+Utilisation en ligne de commande (sur un dossier de photos) :
     python -m traitement.pipeline acquisition/photos/demo/objet_001
 """
 import json
 import logging
+import time
 from pathlib import Path
-
-import numpy as np  # noqa: F401  (annotations)
 
 import config
 
@@ -27,6 +35,13 @@ def images_du_dossier(dossier: Path) -> list[Path]:
     return sorted(p for p in Path(dossier).iterdir() if p.suffix.lower() in EXTENSIONS)
 
 
+def _relatif(chemin, racine: Path) -> str:
+    try:
+        return Path(chemin).relative_to(racine).as_posix()
+    except ValueError:
+        return Path(chemin).name
+
+
 class Traitement:
     """Garde en mémoire la BDPM et le moteur OCR entre deux objets."""
 
@@ -36,37 +51,63 @@ class Traitement:
                                     config.OCR_MODELE_RECONNAISSANCE, config.MASSE_ORIENTATION)
 
     def traiter_objet(self, numero: int, chemins: list[Path], racine_images: Path) -> dict:
-        """Analyse un objet à partir d'un dossier de photos (hors ligne, essais, tests)."""
-        # 1. Sélection des images nettes, sans doublon
-        retenues = selectionner_images(chemins, config.SEUIL_NETTETE, config.DISTANCE_DOUBLON)
-        images = [(Path(info["chemin"]), charger(info["chemin"])) for info in retenues]
+        """Analyse un objet à partir de ses photos. `racine_images` sert à écrire des chemins relatifs."""
+        debut = time.monotonic()
+        racine_images = Path(racine_images)
+
+        # 1. Tri des photos
+        photos = selectionner_images(chemins, config.SEUIL_NETTETE, config.DISTANCE_DOUBLON)
+        retenues = [(Path(p["chemin"]), charger(p["chemin"])) for p in photos if p["retenue"]]
+        details_photos = {p["chemin"]: {"image": _relatif(p["chemin"], racine_images), "nettete": p["nettete"],
+                                        "retenue": p["retenue"], "raison": p["raison"]} for p in photos}
+
         # 2. Datamatrix (source prioritaire)
-        lectures_dm = [d for _, image in images for contenu in lire_datamatrix(image)
-                       if any((d := decoder_gs1(contenu)).values())]
-        return self.analyser(numero, images, lectures_dm, racine_images, len(chemins))
+        lectures_dm = []
+        for chemin, image in retenues:
+            contenus = lire_datamatrix(image)
+            details_photos[str(chemin)]["datamatrix"] = contenus
+            lectures_dm += [d for contenu in contenus if any((d := decoder_gs1(contenu)).values())]
+        duree_dm = time.monotonic() - debut
+
+        resultat = self.analyser(numero, retenues, lectures_dm, racine_images, len(chemins), details_photos)
+        resultat["details"]["durees_s"]["tri_et_datamatrix"] = round(duree_dm, 2)
+        resultat["details"]["durees_s"]["total"] = round(time.monotonic() - debut, 2)
+        if not retenues:
+            resultat["alertes"].append("aucune photo lisible")
+        elif not any(p["retenue"] and not p["raison"] for p in photos):
+            resultat["alertes"].append("toutes les photos sont floues : lecture peu fiable")
+        resultat["statut"] = "à vérifier" if resultat["alertes"] else "lu"
+        return resultat
 
     def analyser(self, numero: int, images: list[tuple[Path, "np.ndarray"]], lectures_dm: list[dict],
-                 racine_images: Path, nb_images: int) -> dict:
-        """Étapes 3 à 7 sur les images retenues d'un objet (déjà triées, Datamatrix déjà lus).
-
-        En direct, les étapes 1 et 2 sont faites au fil du flux (traitement/direct.py)."""
+                 racine_images: Path, nb_images: int, details_photos: dict | None = None) -> dict:
+        """Étapes 3 à 7 sur les photos retenues d'un objet (Datamatrix déjà lus)."""
+        debut = time.monotonic()
+        details_photos = details_photos if details_photos is not None else {
+            str(c): {"image": _relatif(c, racine_images), "retenue": True} for c, _ in images}
         lectures_ocr, lignes_texte = [], []
-        # L'objet roule autour de son axe : le sens du texte ne change pas d'une
-        # image à l'autre. On le cherche sur les premières images, puis on le garde.
+        # Le sens du texte ne change pas d'une photo à l'autre d'un même objet :
+        # on le cherche sur les premières photos, puis on le garde.
         orientation = None
         dm_complet = any(d.get("cip13") and d.get("lot") and d.get("peremption") for d in lectures_dm)
-        for rang, (_, image) in enumerate(images):
+        for rang, (chemin, image) in enumerate(images):
+            detail = details_photos.setdefault(str(chemin), {"image": _relatif(chemin, racine_images)})
             # Datamatrix complet : il donne déjà CIP13, lot et péremption. Le texte ne sert
-            # plus qu'au contrôle croisé : deux images suffisent (gain de temps, E9).
+            # plus qu'au contrôle croisé : deux photos suffisent (gain de temps).
             if dm_complet and rang >= config.IMAGES_OCR_SI_DATAMATRIX:
-                break
+                detail["ocr_saute"] = True
+                continue
             # 3. Texte
             lignes, sens = self.ocr.lire_orientee(image, orientation)
             if orientation is None and masse_texte(lignes) >= config.MASSE_ORIENTATION:
                 orientation = sens
             lignes_texte += [texte for texte, _ in lignes]
             # 4. Extraction des champs
-            lectures_ocr.append(extraire_champs(lignes))
+            champs = extraire_champs(lignes)
+            lectures_ocr.append(champs)
+            detail.update(orientation=sens, texte=[[t, round(s, 2)] for t, s in lignes],
+                          champs={k: [[v, round(s, 2)] for v, s in vs] for k, vs in champs.items()})
+        duree_ocr = time.monotonic() - debut
 
         # 5. Fusion
         fusion = fusionner(lectures_dm, lectures_ocr)
@@ -75,9 +116,11 @@ class Traitement:
         # 6. Identification
         cip13 = fusion["cip13"]["valeur"]
         fiche, confiance_id = None, 0.0
+        identification = {"methode": "", "score": 0.0, "candidat": "", "remarque": ""}
         if cip13:
             fiche = self.bdpm.par_cip13(cip13)
             confiance_id = 1.0 if fiche else 0.0
+            identification.update(methode="CIP13 du Datamatrix", score=confiance_id)
             if not fiche:
                 alertes.append(f"CIP13 {cip13} absent de la BDPM")
         if not fiche:
@@ -85,10 +128,12 @@ class Traitement:
             fiche = self.bdpm.par_texte(lignes_texte, dosages, config.SEUIL_FUZZY_NOM)
             if fiche:
                 confiance_id = fiche["score"]
+                identification.update(methode="nom lu (recherche approchée)", score=fiche["score"],
+                                      candidat=fiche["nom"], remarque=fiche["remarque"])
                 if fiche["remarque"]:
                     # Le dosage lu contredit le nom trouvé : le rapprochement est douteux
                     # (« énoxapare » a ainsi donné NOXAP, un gaz médicinal). On ne l'adopte
-                    # pas (E5 : ne jamais inventer) ; le nom proche reste dans l'alerte.
+                    # pas (E6 : ne jamais inventer) ; le nom proche reste dans l'alerte.
                     alertes.append(f"{fiche['remarque']} : rapprochement non retenu")
                     fiche, confiance_id = None, 0.0
                 elif fiche["ambigu"]:
@@ -119,8 +164,15 @@ class Traitement:
             "confiance": round(sum(confiances) / len(confiances), 2),
             "statut": "à vérifier" if alertes else "lu",
             "alertes": alertes,
-            "images": [Path(chemin).relative_to(racine_images).as_posix() for chemin, _ in images],
+            "images": [_relatif(chemin, racine_images) for chemin, _ in images],
             "nb_images": nb_images,
+            "details": {
+                "photos": list(details_photos.values()),
+                "datamatrix": lectures_dm,
+                "fusion": {champ: fusion[champ] for champ in ("cip13", "lot", "peremption", "dosage")},
+                "identification": identification,
+                "durees_s": {"ocr_et_identification": round(duree_ocr, 2)},
+            },
         }
 
 

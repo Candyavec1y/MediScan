@@ -1,0 +1,10 @@
+{# Schéma de la chaîne de traitement : des photos au verdict #}
+<ol class="chaine" aria-label="Chaîne de traitement">
+  <li><b>Photos JPEG</b><span>2 caméras (digiCamControl)<br>ici : photos importées</span></li>
+  <li><b>Tri</b><span>netteté (OpenCV)<br>doublons (dHash)</span></li>
+  <li><b>Datamatrix</b><span>zxing-cpp · GS1<br>CIP13, lot, péremption</span></li>
+  <li><b>OCR</b><span>PaddleOCR<br>image → lignes de texte</span></li>
+  <li><b>Extraction</b><span>expressions régulières<br>LOT, EXP, dosage</span></li>
+  <li><b>Identification</b><span>BDPM (ANSM)<br>CIP13 ou rapidfuzz</span></li>
+  <li><b>Comparaison</b><span>ordonnance PDF<br>molécule, dosage, forme</span></li>
+</ol>

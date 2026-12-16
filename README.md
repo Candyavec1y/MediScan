@@ -1,26 +1,35 @@
 # MediScan
 
-Reconnaissance des médicaments par imagerie (Imagine & Make 2026, groupe 3).
+Vérification d'un sac de médicaments en vrac par imagerie, confrontée à une ordonnance
+importée (Imagine & Make 2026, groupe 3).
 
-Chaque ampoule ou flacon roule sur une plaque transparente, poussé par une roue à pales.
-Un iPhone placé sous la plaque filme toute sa surface en direct. Le Mac reçoit la vidéo,
-lit le Datamatrix et le texte, identifie le médicament dans la base publique (BDPM) et le
-compare à l'ordonnance pendant le passage des objets. Les écarts sont classés par urgence
-(critique, majeur, à vérifier, conforme), puis le pharmacien corrige et valide.
+Les médicaments glissent un par un le long d'une plaque de plexiglas. Deux appareils photo,
+pilotés par **digiCamControl**, les photographient sur leurs deux faces. MediScan lit le
+**Datamatrix** et le **texte** (OCR) des photos, identifie le médicament dans la base
+publique des médicaments (**BDPM**) et le compare à l'**ordonnance PDF**. Les écarts sont
+classés par urgence (critique, majeur, à vérifier, conforme), puis le pharmacien corrige et
+valide.
+
+**Prototype** : la machine n'a pas encore de caméras. Les médicaments sont photographiés au
+téléphone et les JPEG sont importés dans l'onglet **Simulation** du site : ils passent dans
+exactement la même chaîne d'analyse. La partie digiCamControl est codée et prête, mais n'a
+pas été essayée avec de vrais appareils.
 
 ```
-iPhone (Blackmagic Camera) ──SRT──> MediaMTX (Mac) ──RTSP──> MediScan (Python, OpenCV)
-                                                               │  rattache chaque image à son objet (QR de la pale)
-Arduino (moteur, capteur de pale, LED, arrêt) <──USB──>        │  lit Datamatrix + texte, identifie (BDPM)
-                                                               └─> interface web : direct, ordonnance, alertes, rapport
+2 appareils photo ─USB─► digiCamControl ─JPEG─┐
+                                              ├─► tri ─► Datamatrix ─► OCR ─► extraction ─► fusion ─► BDPM
+photos du téléphone ─► onglet Simulation ─────┘                                                        │
+ordonnance PDF ─► texte (ou OCR si scan) ─► lignes ─────────────► comparaison ◄─────────────────────────┘
+                                                                     └─► rapport ─► corrections ─► validation
 ```
 
-**Pour comprendre comment tout marche, lire [docs/FONCTIONNEMENT.md](docs/FONCTIONNEMENT.md).**
+- **Cahier des charges de l'imagerie** (exigences, schéma des données, OCR, outils) :
+  [docs/CAHIER_DES_CHARGES_IMAGERIE.md](docs/CAHIER_DES_CHARGES_IMAGERIE.md)
+- **Comment tout marche** : [docs/FONCTIONNEMENT.md](docs/FONCTIONNEMENT.md)
+- **Brancher les caméras** : [docs/DIGICAMCONTROL.md](docs/DIGICAMCONTROL.md)
+- **Valider** (essais, mesures, risques) : [docs/VALIDATION.md](docs/VALIDATION.md)
 
-## Démarrage rapide (sans matériel)
-
-Par défaut, MediScan tourne sur un **banc simulé** : un flux vidéo et un Arduino virtuels
-rejouent des photos comme si les objets roulaient devant la caméra.
+## Démarrage rapide (prototype, sans caméras)
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -29,92 +38,81 @@ python outils/telecharger_bdpm.py    # BDPM complète (~10 Mo) ; sans elle, mini
 python -m interface.app              # puis ouvrir http://127.0.0.1:5050
 ```
 
-Dans l'interface : importer [exemples/ordonnance_demo.json](exemples/ordonnance_demo.json), puis **Lancer**.
-Les trois voyants (flux, Arduino, BDPM) doivent être verts ; la BDPM est orange si seule la
-mini-base de démo est présente. Avec la mini-base, la démo donne :
+Onglet **Simulation** :
 
-- **Critique** : ibuprofène périmé et absent de l'ordonnance (alerte sonore, arrêt de la machine) ;
+1. importer l'ordonnance [exemples/ordonnance_demo.pdf](exemples/ordonnance_demo.pdf) ;
+2. cliquer **Essayer avec les photos de démo** (ou importer ses propres photos JPEG) ;
+3. suivre les résultats en direct, puis **Voir le détail de l'analyse et corriger**.
+
+Avec la mini-base de démo, la démo donne :
+
+- **Critique** : ibuprofène périmé et absent de l'ordonnance (alerte sonore) ;
 - **Majeur** : amoxicilline proche de la péremption, metformine manquante en fin de lot ;
 - **Conforme** : paracétamol.
 
-Pour rejouer d'autres photos (un sous-dossier `objet_XXX` par objet) :
-
-```bash
-MEDISCAN_SIMULATION=acquisition/photos/essai_reel_2 python -m interface.app
-```
-
 Tests : `python -m pytest` (environ 1 min 30, dont le démarrage de l'OCR).
 
-## Sur le vrai banc
+## Sur la machine (deux caméras)
 
-1. Installer le récepteur SRT et régler l'iPhone : [docs/INSTALLATION_SRT.md](docs/INSTALLATION_SRT.md).
-2. Tester le flux : `python outils/tester_flux.py --champ-mm 120` (résolution, cadence, coupures).
-3. Imprimer les QR codes des pales (`python outils/generer_qr_pales.py`) et la mire de
-   calibration (`python outils/mire.py`).
-4. Brancher l'Arduino ([docs/ARDUINO.md](docs/ARDUINO.md)).
-5. Lancer en mode réel :
+1. Installer digiCamControl et activer son serveur web : [docs/DIGICAMCONTROL.md](docs/DIGICAMCONTROL.md).
+2. Installer MediScan sur le même PC Windows (commandes ci-dessus).
+3. Imprimer la mire (`python outils/mire.py`), la poser sur le plexiglas et vérifier les photos :
+   `python outils/verifier_photos.py --digicam --champ-mm 120` (résolution ≥ 20 px/mm, netteté,
+   Datamatrix lus).
+4. Page **Lancement** : voyant « Caméras » vert, importer l'ordonnance, **Lancer**, faire glisser
+   les médicaments, **Terminer le lot**.
 
-```bash
-MEDISCAN_SOURCE=srt python -m interface.app
-```
-
-Les essais de validation (E1 à E12) sont décrits dans [docs/VALIDATION.md](docs/VALIDATION.md).
-
-## Rangement du dépôt
+## Organisation du dépôt
 
 ```
-MediScan/
-├── config.py                réglages communs (flux, banc, seuils, comparaison)
-├── acquisition/             réception des images en direct
-│   ├── flux.py              flux vidéo (OpenCV) dans son propre fil, reconnexion, coupures
-│   ├── pales.py             lecture du QR code de la pale (rattachement des images, E8)
-│   ├── arduino.py           dialogue USB avec l'Arduino (MARCHE, ARRET, LED, DEBUT n / FIN n)
-│   ├── simulation.py        banc virtuel : flux et Arduino simulés
-│   └── photos/              images retenues archivées (E11), un dossier par lancement
-│       └── demo/            photos de démonstration (versionnées)
-├── traitement/              des images au résultat de chaque objet
-│   ├── direct.py            tri en direct : pale -> objet, images nettes réparties sur le tour, LED
+├── config.py                réglages communs (caméras, seuils, comparaison)
+├── acquisition/
+│   ├── digicam.py           pilotage des 2 appareils par digiCamControl (HTTP), attente des JPEG
+│   ├── presence.py          y a-t-il un objet ? (écart avec la photo du plexiglas vide)
+│   └── photos/              photos archivées par lancement ; demo/ : photos de démonstration
+├── traitement/
+│   ├── pipeline.py          enchaîne les étapes d'un objet, garde le détail de chaque étape
 │   ├── travailleur.py       processus d'analyse séparé (BDPM + OCR chargés une fois)
-│   ├── nettete.py           netteté (Laplacien) et doublons (dHash)
+│   ├── nettete.py           tri : netteté, doublons
 │   ├── datamatrix.py        lecture du Datamatrix (zxing-cpp) et décodage GS1
-│   ├── ocr.py               lecture du texte (PaddleOCR), choix du sens de lecture
-│   ├── extraction.py        lot, péremption (MM/AAAA), dosages
-│   ├── fusion.py            vote entre les lectures, priorité au Datamatrix
-│   ├── bdpm.py              identification (CIP13, sinon recherche approchée nom + dosage)
-│   ├── normalisation.py     textes et dosages (1 g = 1000 mg)
-│   └── pipeline.py          enchaîne l'analyse d'un objet et écrit son JSON
+│   ├── ocr.py               PaddleOCR, recherche du sens de lecture
+│   ├── extraction.py        lot, péremption, dosages dans le texte lu
+│   ├── fusion.py            vote entre les photos, Datamatrix prioritaire
+│   ├── bdpm.py              base publique des médicaments : CIP13, noms, molécules, formes
+│   └── normalisation.py     textes et dosages comparables (1 g = 1000 mg)
 ├── comparaison/
-│   ├── ordonnance.py        import JSON / CSV, molécule retrouvée dans la BDPM
-│   └── comparateur.py       molécule + dosage + forme, niveaux d'urgence, liste à cocher
-├── interface/               application web (Flask)
-│   ├── app.py               pages, API, aperçu vidéo en direct (MJPEG)
-│   ├── lancements.py        déroulement d'un lancement, corrections, validation, historique
-│   ├── templates/           lancement en direct, historique, rapport d'un lancement
-│   └── static/              thème, styles, script de la page en direct
-├── arduino/mediscan/        programme Arduino de départ (à adapter)
-├── outils/                  BDPM, démo, QR des pales, mire, test du flux, évaluation
-├── data/bdpm/               BDPM complète (non versionnée, à télécharger)
-├── data/bdpm_demo/          mini-BDPM fictive (démo et tests)
-├── exemples/                ordonnances d'exemple, vérité terrain d'exemple
-├── resultats/               un dossier par lancement : lancement.json + objets/objet_XXX.json
-├── tests/
-├── docs/                    fonctionnement, installation SRT, Arduino, validation
+│   ├── ordonnance.py        import PDF, JSON ou CSV ; molécule complétée par la BDPM
+│   ├── ordonnance_pdf.py    texte du PDF ou OCR du scan, puis lignes de médicaments
+│   └── comparateur.py       objets lus ↔ ordonnance, niveaux d'urgence
+├── interface/
+│   ├── app.py               pages et API
+│   ├── lancements.py        lancements (machine ou simulation), direct, corrections, validation
+│   ├── templates/           Lancement, Simulation, rapport, historique (+ morceaux/ communs)
+│   └── static/              thème, styles, scripts
+├── outils/                  BDPM, photos de démo, ordonnances PDF d'exemple, mire,
+│                            vérification des photos, évaluation
+├── exemples/                ordonnances (PDF, scan, JSON, CSV), vérité terrain
+├── data/                    BDPM complète (téléchargée) et mini-BDPM de démo
+├── tests/                   dont faux_digicam.py : faux serveur digiCamControl
+├── docs/                    cahier des charges, fonctionnement, digiCamControl, validation
 └── THEME.md                 polices, palette et règles visuelles
 ```
 
 ## Résultat d'un objet
 
-`resultats/<lancement>/objets/objet_012.json`, également ajouté à `lancement.json` :
+`resultats/<lancement>/objets/objet_001.json`, également ajouté à `lancement.json` :
 
 ```json
 {
-  "objet": 12, "pale": 12, "arduino": 12,
+  "objet": 1,
   "cip13": "3400955832072", "nom": "…", "substance": "…", "dosage": "…", "forme": "…",
   "lot": "15A12", "peremption": "09/2027",
   "source": "datamatrix", "confiance": 0.97,
   "statut": "lu", "alertes": [],
-  "images": ["objet_012/image_01.jpg", "objet_012/image_02.jpg"],
-  "nb_images": 31, "delai_s": 2.4, "fin_lecture": "FIN 12"
+  "images": ["objet_001/cam1.jpg", "objet_001/cam2.jpg"],
+  "nb_images": 2, "delai_s": 6.1,
+  "details": {"photos": ["netteté, Datamatrix, texte lu, champs extraits…"],
+              "fusion": {}, "identification": {}, "durees_s": {}}
 }
 ```
 
@@ -123,11 +121,12 @@ MediScan/
 
 ## Limites connues
 
-- **Délai d'affichage (E9)** : l'OCR « medium » prend 2 à 3 s par image sur le processeur du Mac.
-  Avec un objet par seconde environ, les résultats prennent du retard. Pistes, par ordre de
-  priorité : modèles OCR légers (`MEDISCAN_OCR_DET` / `MEDISCAN_OCR_REC`, voir [config.py](config.py)),
-  Datamatrix lisible sur chaque objet (l'OCR ne lit alors que 2 images), ou moteur OCR d'Apple
-  (Vision, très rapide sur M1). Voir [docs/FONCTIONNEMENT.md](docs/FONCTIONNEMENT.md#délai-e9).
-- La résolution réelle du flux SRT de Blackmagic Camera et le décalage sont à mesurer (premier essai).
-- La position de la LED et le nombre de pales sont à caler sur le banc (`ZONE_LED`, `NB_PALES`).
+- **Caméras non essayées** : digiCamControl est piloté par ses commandes documentées et testé
+  contre un faux serveur ; le premier branchement réel suit [docs/DIGICAMCONTROL.md](docs/DIGICAMCONTROL.md).
+- **Délai (E9)** : l'OCR prend 2 à 10 s par photo sur un processeur sans carte graphique.
+  Pistes : modèles OCR légers (`MEDISCAN_OCR_DET` / `MEDISCAN_OCR_REC`, voir [config.py](config.py)),
+  carte graphique, Datamatrix lisible (l'OCR ne lit alors que 2 photos).
+- **Ordonnance PDF** : comprise par règles (une ligne avec un dosage = un médicament) ; les
+  lignes affichées doivent être vérifiées.
+- **Un objet par prise de vue** : hypothèse à confirmer avec la conception mécanique.
 - Pas de notion d'utilisateur : la validation n'enregistre pas qui a validé.

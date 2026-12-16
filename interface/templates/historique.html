@@ -5,12 +5,13 @@
   <h1>Historique des lancements</h1>
   {% if lancements %}
   <table>
-    <thead><tr><th>Date</th><th>Patient</th><th>Objets</th><th>Résultat</th><th>État</th><th>Corrections</th><th>Validation</th></tr></thead>
+    <thead><tr><th>Date</th><th>Source</th><th>Patient</th><th>Objets</th><th>Résultat</th><th>État</th><th>Corrections</th><th>Validation</th></tr></thead>
     <tbody>
     {% for l in lancements %}
       <tr class="cliquable" onclick="location.href='/lancement/{{ l.id }}'">
         <td><a href="/lancement/{{ l.id }}">{{ l.debut.replace('T', ' ') }}</a></td>
-        <td>{{ l.patient or '—' }}</td>
+        <td>{{ (l.source or "—").split(" ")[0] }}</td>
+        <td>{{ l.patient or "—" }}</td>
         <td>{{ l.nb_objets }}</td>
         <td>{% if l.niveau %}<span class="pastille niveau-{{ l.niveau }}">{{ LIBELLES[l.niveau] }}</span>{% endif %}</td>
         <td>{{ ETATS.get(l.etat, l.etat) }}</td>

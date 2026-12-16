@@ -120,7 +120,7 @@ main { position: relative; z-index: 1; }
 .logo-texte { font-weight: inherit; }
 .grille > section + section { margin-top: 0; }
 
-/* Voyants d'état : flux, Arduino, BDPM */
+/* Voyants d'état : caméras, BDPM */
 .voyants { list-style: none; display: flex; flex-wrap: wrap; gap: .6rem; padding: 0; margin: 0 0 1.25rem; }
 .voyants li { display: flex; align-items: center; gap: .45rem; background: var(--surface); border: 1px solid var(--bordure); border-radius: 99px; padding: .35rem .9rem; font-size: .9rem; }
 .voyants .libelle { font-weight: 700; }
@@ -129,17 +129,18 @@ main { position: relative; z-index: 1; }
 .voyants li.attention .voyant { background: var(--a-verifier); box-shadow: 0 0 0 3px var(--a-verifier-fond); }
 .voyants li.ko .voyant { background: var(--critique); box-shadow: 0 0 0 3px var(--critique-fond); }
 
-/* Image en direct */
-.apercu { background: var(--encre); border-radius: var(--rayon-petit); overflow: hidden; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; }
-.apercu img { width: 100%; height: 100%; object-fit: contain; }
+/* Dernières photos des deux caméras (page Lancement) */
+.dernieres-photos { background: var(--encre); border-radius: var(--rayon-petit); min-height: 220px; display: flex; gap: 4px; align-items: center; justify-content: center; padding: 4px; }
+.dernieres-photos img { flex: 1; min-width: 0; max-height: 320px; object-fit: contain; border-radius: 4px; }
+.dernieres-photos p { color: #c9c6e8; text-align: center; padding: 1rem; }
 .infos-direct { margin: .6rem 0 0; }
 .commandes { padding: 1rem 0 .5rem; }
+.note { font-size: .88rem; background: var(--primaire-clair); border-radius: var(--rayon-petit); padding: .5rem .75rem; margin: .75rem 0 0; }
 
-/* Alertes : critique (visible et sonore) et coupure du flux */
+/* Alertes : écart critique (visible et sonore) */
 .alerte { border-radius: var(--rayon); padding: .9rem 1.2rem; margin-bottom: 1rem; font-size: 1.05rem; }
 .alerte strong { font-family: var(--police-titres); margin-right: .5rem; }
 .alerte-critique { background: var(--critique); color: #fff; animation: clignote 1s ease-in-out 3; }
-.alerte-flux { background: var(--majeur-fond); border: 2px solid var(--majeur); }
 @keyframes clignote { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .alerte-critique { animation: none; } }
 .alertes-direct { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; gap: .3rem; }
@@ -166,3 +167,36 @@ main { position: relative; z-index: 1; }
 .ligne-manquant .coche { border-color: var(--majeur); }
 .ligne-manquant .nom { color: var(--majeur); font-weight: 600; }
 .ligne-partiel .doux, .ligne-manquant .doux { color: var(--encre); }
+
+/* Schéma de la chaîne de traitement (page Simulation) */
+.chaine { list-style: none; display: grid; grid-template-columns: repeat(7, 1fr); gap: .5rem; padding: 0; margin: 1rem 0 1.5rem; counter-reset: etape; }
+.chaine li { position: relative; background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon-petit); padding: .6rem .7rem; font-size: .8rem; line-height: 1.35; counter-increment: etape; }
+.chaine li::before { content: counter(etape); position: absolute; top: -.6rem; left: .6rem; background: var(--degrade); color: #fff; font: 700 .7rem var(--police-titres); width: 1.25rem; height: 1.25rem; border-radius: 50%; display: grid; place-items: center; }
+.chaine li:not(:last-child)::after { content: "→"; position: absolute; right: -.48rem; top: 50%; transform: translateY(-50%); color: var(--primaire); font-weight: 800; z-index: 1; }
+.chaine b { display: block; font-family: var(--police-titres); font-size: .9rem; margin-bottom: .15rem; }
+.chaine span { color: var(--texte-doux); }
+@media (max-width: 900px) { .chaine { grid-template-columns: repeat(2, 1fr); } .chaine li::after { display: none; } }
+
+/* Objets à analyser (page Simulation) */
+.regroupement { display: block; margin: .75rem 0; font-size: .9rem; color: var(--texte-doux); }
+.regroupement select { font: inherit; margin-left: .4rem; padding: .3rem .5rem; border-radius: var(--rayon-petit); border: 1px solid var(--bordure); background: var(--surface); color: var(--encre); }
+.objets-simulation { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .5rem; max-height: 420px; overflow: auto; }
+.objet-simulation { background: var(--fond); border-radius: var(--rayon-petit); padding: .5rem .75rem; }
+.objet-simulation .tete { display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
+.commandes-simulation { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin: 1rem 0; }
+.petit { font-size: .85rem; margin: .5rem 0 0; }
+.barre { height: 8px; background: var(--fond); border-radius: 99px; overflow: hidden; margin: .6rem auto; max-width: 320px; }
+.barre span { display: block; height: 100%; width: 0; background: var(--degrade); transition: width .4s; }
+
+/* Détail de l'analyse d'un objet (page d'un lancement) */
+tr.ligne-details td { border-bottom: 1px solid var(--bordure); padding-top: 0; }
+.details-objet summary { cursor: pointer; color: var(--primaire); font-weight: 600; font-size: .9rem; padding: .3rem 0; }
+.details-objet h3 { margin: 1rem 0 .4rem; font-size: .95rem; }
+.photos-detail { display: grid; gap: .6rem; }
+.photo-detail { display: grid; grid-template-columns: 160px 1fr; gap: .9rem; background: var(--fond); border-radius: var(--rayon-petit); padding: .6rem; font-size: .88rem; }
+.photo-detail.ecartee { opacity: .6; }
+.photo-detail img { width: 160px; max-height: 200px; object-fit: contain; border-radius: 4px; background: var(--encre); }
+.photo-detail p { margin: 0 0 .3rem; }
+.texte-ocr { columns: 2; margin: .2rem 0 .4rem; padding-left: 1.1rem; font-size: .82rem; }
+.ok { color: var(--conforme); font-weight: 600; } .ko { color: var(--critique); font-weight: 600; }
+table.compact th, table.compact td { padding: .3rem .5rem; font-size: .88rem; }

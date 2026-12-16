@@ -2,27 +2,21 @@
 {% block titre %}MediScan · Lancement{% endblock %}
 {% block contenu %}
 <div id="pluie" aria-hidden="true"></div>
-
-<div class="alerte alerte-critique" id="alerte-critique" role="alert" hidden>
-  <strong>Écart critique</strong> <span id="alerte-critique-texte"></span>
-</div>
-<div class="alerte alerte-flux" id="alerte-flux" role="alert" hidden>
-  <strong>Flux vidéo coupé</strong> reconnexion automatique en cours…
-</div>
+{% include "morceaux/alerte.html" %}
 
 <ul class="voyants" aria-label="État du poste">
-  <li id="voyant-flux"><span class="voyant"></span> <span class="libelle">Flux vidéo</span> <span class="doux detail"></span></li>
-  <li id="voyant-arduino"><span class="voyant"></span> <span class="libelle">Arduino</span> <span class="doux detail"></span></li>
+  <li id="voyant-cameras"><span class="voyant"></span> <span class="libelle">Caméras (digiCamControl)</span> <span class="doux detail"></span></li>
   <li id="voyant-bdpm"><span class="voyant"></span> <span class="libelle">BDPM</span> <span class="doux detail"></span></li>
 </ul>
 
 <div class="grille">
   <section class="carte">
-    <h2>Image en direct</h2>
-    <div class="apercu"><img id="apercu" src="/flux.mjpg" alt="Image en direct de la caméra"></div>
+    <h2>Machine</h2>
+    <div class="dernieres-photos" id="dernieres-photos"></div>
     <p class="infos-direct">
-      Objet en cours : <strong id="objet-en-cours">—</strong>
-      · Décalage du flux : <strong id="decalage">—</strong>
+      Photos prises : <strong id="compteur-photos">—</strong>
+      · paires vides : <strong id="compteur-vides">—</strong>
+      · objets : <strong id="compteur-objets">—</strong>
     </p>
     <div class="commandes">
       <button class="bouton bouton-lancer" id="lancer">Lancer</button>
@@ -34,32 +28,16 @@
       <p><button class="bouton secondaire" id="terminer" hidden>Terminer le lot</button></p>
       <p id="lien-rapport" hidden><a class="bouton secondaire" href="#">Voir le rapport et corriger</a></p>
     </div>
+    <p class="note">Prototype sans caméras : utilisez l'onglet <a href="/simulation">Simulation</a> pour analyser des photos prises au téléphone.</p>
   </section>
 
-  <section class="carte">
-    <h2>Ordonnance</h2>
-    <label class="depot" id="depot">
-      <input type="file" id="fichier-ordonnance" accept=".json,.csv">
-      <strong>Importer une ordonnance</strong><br>
-      <span class="doux">JSON ou CSV · cliquer ou déposer le fichier ici</span>
-    </label>
-    <p id="erreur-ordonnance" class="erreur" hidden></p>
-    <div id="ordonnance" hidden>
-      <p><strong id="ordonnance-patient"></strong> <span class="doux" id="ordonnance-info"></span></p>
-      <ul class="lignes-ordonnance" id="ordonnance-lignes"></ul>
-      <button class="bouton lien" id="retirer-ordonnance">Retirer l'ordonnance</button>
-    </div>
-    <p class="doux" id="sans-ordonnance">Sans ordonnance, les médicaments sont lus mais pas comparés.</p>
-  </section>
+  {% include "morceaux/ordonnance.html" %}
 </div>
 
-<section class="carte">
-  <h2>Résultats en direct</h2>
-  <ul class="alertes-direct" id="alertes"></ul>
-  <ol class="progression" id="progression"><li class="doux vide">Les objets s'afficheront ici au fur et à mesure.</li></ol>
-</section>
+{% include "morceaux/resultats.html" %}
 {% endblock %}
 {% block scripts %}
-<script>const ETATS = {{ ETATS | tojson }}; const LIBELLES = {{ LIBELLES | tojson }};</script>
+<script>const ETATS = {{ ETATS | tojson }}; const LIBELLES = {{ LIBELLES | tojson }}; const SOURCE_PAGE = "machine";</script>
+<script src="{{ url_for('static', filename='js/commun.js') }}"></script>
 <script src="{{ url_for('static', filename='js/lancement.js') }}"></script>
 {% endblock %}

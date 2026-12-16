@@ -5,7 +5,8 @@ opencv-python-headless>=4.8
 zxing-cpp>=2.2
 rapidfuzz>=3.0
 certifi                 # certificats SSL (téléchargement de la BDPM sur macOS)
-pyserial>=3.5           # dialogue USB avec l'Arduino
+pypdfium2>=4.30         # lecture des ordonnances PDF (texte, ou rendu des pages scannées)
+pillow>=10.1            # rendu des pages PDF, ordonnances d'exemple
 pytest>=8.0
 
 # OCR : lourd (plusieurs centaines de Mo). Sans lui, seul le Datamatrix est lu.

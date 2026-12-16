@@ -39,27 +39,35 @@ def dhash(image: np.ndarray, taille: int = 8) -> np.ndarray:
     return (petit[:, 1:] > petit[:, :-1]).flatten()
 
 
-def selectionner_images(chemins, seuil_nettete: float, distance_doublon: int):
-    """Garde les images nettes et non dupliquées.
+def selectionner_images(chemins, seuil_nettete: float, distance_doublon: int) -> list[dict]:
+    """Trie les photos d'un objet. Renvoie une entrée par photo, dans l'ordre :
+    {chemin, nettete, retenue, raison} ; raison : "" (retenue), "floue", "doublon" ou "illisible".
 
-    Renvoie une liste de dicts {chemin, nettete} dans l'ordre d'acquisition.
-    Quand deux images sont des doublons (l'objet n'a pas tourné entre deux prises),
-    on garde la plus nette.
+    Deux photos presque identiques sont des doublons : on garde la plus nette.
+    Si toutes sont floues, on garde quand même la moins floue (raison « floue ») :
+    mieux vaut une lecture douteuse, signalée, que pas de lecture du tout.
     """
-    candidates = []
-    for ordre, chemin in enumerate(chemins):
+    photos = []
+    for chemin in chemins:
         image = charger(chemin)
         if image is None:
+            photos.append({"chemin": str(chemin), "nettete": 0.0, "retenue": False, "raison": "illisible"})
             continue
         score = score_nettete(image)
-        if score < seuil_nettete:
-            continue
-        candidates.append({"ordre": ordre, "chemin": str(chemin), "nettete": score, "hash": dhash(image)})
+        photos.append({"chemin": str(chemin), "nettete": round(score, 1), "retenue": score >= seuil_nettete,
+                       "raison": "" if score >= seuil_nettete else "floue", "_hash": dhash(image)})
 
+    nettes = sorted((p for p in photos if p["retenue"]), key=lambda p: p["nettete"], reverse=True)
     gardees = []
-    for c in sorted(candidates, key=lambda c: c["nettete"], reverse=True):
-        if all(np.count_nonzero(c["hash"] != g["hash"]) > distance_doublon for g in gardees):
-            gardees.append(c)
+    for photo in nettes:
+        if all(np.count_nonzero(photo["_hash"] != g["_hash"]) > distance_doublon for g in gardees):
+            gardees.append(photo)
+        else:
+            photo.update(retenue=False, raison="doublon")
 
-    gardees.sort(key=lambda c: c["ordre"])
-    return [{"chemin": g["chemin"], "nettete": round(g["nettete"], 1)} for g in gardees]
+    lisibles = [p for p in photos if "_hash" in p]
+    if not gardees and lisibles:
+        max(lisibles, key=lambda p: p["nettete"])["retenue"] = True
+    for photo in photos:
+        photo.pop("_hash", None)
+    return photos

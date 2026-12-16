@@ -1,0 +1,16 @@
+<section class="carte">
+  <h2>Ordonnance</h2>
+  <label class="depot" id="depot">
+    <input type="file" id="fichier-ordonnance" accept=".pdf,.json,.csv">
+    <strong>Importer une ordonnance</strong><br>
+    <span class="doux">PDF (texte ou scan), JSON ou CSV · cliquer ou déposer le fichier ici</span>
+  </label>
+  <p id="erreur-ordonnance" class="erreur" hidden></p>
+  <div id="ordonnance" hidden>
+    <p><strong id="ordonnance-patient"></strong> <span class="doux" id="ordonnance-info"></span></p>
+    <p class="note" id="ordonnance-lecture" hidden></p>
+    <ul class="lignes-ordonnance" id="ordonnance-lignes"></ul>
+    <button class="bouton lien" id="retirer-ordonnance">Retirer l'ordonnance</button>
+  </div>
+  <p class="doux" id="sans-ordonnance">Sans ordonnance, les médicaments sont lus mais pas comparés.</p>
+</section>

@@ -45,6 +45,7 @@ class BDPM:
         self.par_nom_court: dict[str, list[str]] = defaultdict(list)
         self.chargee = False
         self._vocabulaire = None
+        self._substances = None
         self._charger()
 
     @classmethod
@@ -120,6 +121,22 @@ class BDPM:
     def par_cip13(self, cip13: str) -> dict | None:
         cis = self.cip13_vers_cis.get(cip13)
         return self.fiche(cis, cip13) if cis else None
+
+    def par_substance(self, texte: str, seuil: int = 88) -> str:
+        """Molécule la plus proche d'un nom lu (« Paractamol » -> PARACÉTAMOL), ou "".
+
+        Sert aux ordonnances rédigées en DCI, quand l'OCR a abîmé le nom."""
+        if self._substances is None:
+            self._substances = {}
+            for compo in self.compositions.values():
+                for c in compo:
+                    self._substances.setdefault(normaliser(c["substance"]), c["substance"])
+        if not texte or not self._substances:
+            return ""
+        from rapidfuzz import fuzz, process
+
+        trouve = process.extractOne(normaliser(texte), list(self._substances), scorer=fuzz.ratio, score_cutoff=seuil)
+        return self._substances[trouve[0]] if trouve else ""
 
     def par_texte(self, lignes: list[str], dosages_lus: list[str], seuil: int = 80) -> dict | None:
         """Recherche approchée du nom (rapidfuzz), puis départage par le dosage lu.

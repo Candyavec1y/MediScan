@@ -2,10 +2,11 @@
 
     python outils/mire.py          # -> outils/sortie/mire.png, à imprimer à 100 % (600 ppp)
 
-Avant chaque série : poser la mire sur la plaque, face imprimée vers la caméra, et régler
-la mise au point manuelle de Blackmagic Camera avec l'aide « peaking » jusqu'à lire le
-texte de 1 mm. Puis vérifier avec outils/tester_flux.py --mire, qui lit les Datamatrix
-et mesure la résolution réelle (px/mm) grâce à la règle de 50 mm (E2 : ≥ 20 px/mm).
+Avant chaque série : poser la mire sur le plexiglas, face imprimée vers une caméra, et
+régler la mise au point (manuelle, dans digiCamControl ou sur l'appareil) jusqu'à lire le
+texte de 1 mm. Puis vérifier avec outils/verifier_photos.py --digicam --champ-mm <largeur>,
+qui lit les Datamatrix et donne la résolution sur l'objet (E2 : ≥ 20 px/mm) ; la règle de
+50 mm sert à mesurer la largeur du champ photographié.
 """
 import sys
 from pathlib import Path

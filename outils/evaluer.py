@@ -12,8 +12,8 @@ Pour chaque champ, un résultat est :
   - faux    : valeur lue différente. Un faux sur un objet au statut « lu » est une erreur
               silencieuse : c'est ce que E6 interdit.
 
-Mesures : E3 (lot), E4 (péremption), E5 (médicament + dosage), E6, E8 (contrôle croisé),
-E9 (délai d'affichage), E10 (coupures du flux), part d'objets « à vérifier ».
+Mesures : E3 (lot), E4 (péremption), E5 (médicament + dosage), E6,
+E9 (délai d'affichage), part d'objets « à vérifier ».
 """
 import csv
 import json
@@ -105,14 +105,6 @@ def main():
         dans_cible = sum(d <= config.DELAI_CIBLE_S for d in delais) / len(delais)
         print(f"E9 délai d'affichage : moyen {statistics.mean(delais):.1f} s · max {max(delais):.1f} s · "
               f"{dans_cible:.0%} sous {config.DELAI_CIBLE_S} s")
-    coupures = sum((l or {}).get("flux", {}).get("coupures", 0) for l in lancements.values())
-    print(f"E10 coupures du flux : {coupures}{'  ✗' if coupures else '  ✓'}")
-    ecarts = [i for i, l in lancements.items() if l and l.get("controle_croise", {}).get("objets_arduino")
-              and l["controle_croise"]["objets_arduino"] != l["controle_croise"]["objets_camera"]]
-    print(f"E8 contrôle croisé caméra / Arduino : {len(ecarts)} lancement(s) en écart{'  ✗' if ecarts else '  ✓'}")
-    decalages = [l["decalage_s"] for l in lancements.values() if l and l.get("decalage_s") is not None]
-    if decalages:
-        print(f"Décalage du flux mesuré : {min(decalages)} à {max(decalages)} s")
 
 
 if __name__ == "__main__":
