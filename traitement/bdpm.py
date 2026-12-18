@@ -162,17 +162,21 @@ class BDPM:
             # Moyenne pondérée par la longueur des mots : « METFORMINE » compte plus que « LAB »
             poids = [len(self._vocabulaire[i]) for i in indices]
             score = sum(meilleur_par_mot[i] * p for i, p in zip(indices, poids)) / sum(poids)
-            # Un nom d'un seul mot se confond vite avec un mot courant (« APRES » ~ « ALPRESS ») :
-            # on exige alors une ressemblance plus forte.
-            if score >= (max(seuil, 90) if len(indices) == 1 else seuil):
-                trouves.append((nom, float(score)))
-        if not trouves:
-            return None
+            if score >= seuil:
+                trouves.append((nom, float(score), len(indices) == 1))
 
         lus = {d for dosage in dosages_lus for d in dosage_canonique(dosage)}
 
         def dosage_present(nom):
             return any(dosage_canonique(self.denominations[cis]) & lus for cis in self.par_nom_court[nom])
+
+        # Un nom d'un seul mot se confond vite avec un mot courant (« APRES » ~ « ALPRESS ») :
+        # on exige alors une ressemblance plus forte, sauf si le dosage lu existe pour ce nom
+        # (« IRAMORPH » + « 20 mg/1 ml » désigne bien ORAMORPH 20 mg/1 ml).
+        trouves = [(nom, score) for nom, score, un_mot in trouves
+                   if not un_mot or score >= max(seuil, 90) or (lus and dosage_present(nom))]
+        if not trouves:
+            return None
 
         # Priorité aux noms qui existent au dosage lu, puis au meilleur score ; à score égal,
         # le nom le plus long est le plus précis (« AMOXICILLINE BIOGARAN » > « AMOXICILLINE »).

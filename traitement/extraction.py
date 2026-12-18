@@ -17,6 +17,7 @@ _MOT_EXP = r"(?<![A-Z])(?:EXP(?:IRY)?|PER(?:EMPTION)?|UTILISER\s+AVANT(?:\s+LE)?
 # On ne colle jamais deux valeurs chiffrées (« 15A12 09/2027 » reste 15A12).
 MOTIF_LOT = re.compile(_MOT_LOT + r"\s*[:.]?\s*([A-Z]{1,4}\s[0-9][A-Z0-9\-/]{1,15}|[A-Z0-9][A-Z0-9\-/]{1,19})")
 MOTIF_EXP = re.compile(_MOT_EXP + r"\s*[:.]?\s*([0-9A-Z][0-9A-Z ./\-]{3,12})")
+_NG_POUR_MG = re.compile(r"(\d\s*)NG(?![A-Z])")
 
 
 def normaliser_date(texte: str) -> str:
@@ -76,6 +77,9 @@ def extraire_champs(lignes: list[tuple[str, float]]) -> dict:
                 champs["peremption"].append((date, score))
 
     for texte, score in lignes:
+        # L'OCR lit souvent « mg » comme « ng » (le jambage du m disparaît) ; aucun
+        # médicament ne se dose en nanogrammes sur une étiquette.
+        texte = _NG_POUR_MG.sub(r"\1MG", texte)
         for dosage in extraire_dosages(texte):
             champs["dosage"].append((dosage, score))
 

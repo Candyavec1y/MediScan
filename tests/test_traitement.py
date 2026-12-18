@@ -205,3 +205,31 @@ def test_nom_contredit_par_le_dosage_non_retenu(tmp_path):
     assert resultat["nom"] == ""
     assert resultat["statut"] == "à vérifier"
     assert any("pour NOXAP : rapprochement non retenu" in a for a in resultat["alertes"])
+
+
+def test_nom_d_un_seul_mot_abime_accepte_si_le_dosage_confirme(tmp_path: Path):
+    # Lu sur une vraie photo de flacon d'Oramorph : « Iramorph » et « 20ng/1ml »
+    for nom, contenu in {"CIS_bdpm.txt": "1\tORAMORPH 20 mg/1 ml, solution buvable en gouttes\n",
+                         "CIS_CIP_bdpm.txt": "",
+                         "CIS_COMPO_bdpm.txt": "1\ts\t1\tSULFATE DE MORPHINE\t20 mg\tx\tSA\t1\n"}.items():
+        (tmp_path / nom).write_text(contenu, encoding="utf-8")
+    champs = extraire_champs([("Iramorph", 0.99), ("20ng/1ml", 0.94)])
+    assert [d for d, _ in champs["dosage"]] == ["20 mg", "1 ml"]
+    bdpm = BDPM(tmp_path)
+    assert bdpm.par_texte(["Iramorph"], []) is None                       # sans dosage : trop incertain
+    assert bdpm.par_texte(["Iramorph", "20ng/1ml"], ["20 mg", "1 ml"])["cis"] == "1"
+
+
+def test_deux_faces_d_un_meme_objet_ne_sont_pas_des_doublons():
+    import cv2
+    import numpy as np
+    from traitement.nettete import dhash
+
+    fond = np.full((400, 600), 200, np.uint8)
+    face_a, face_b = fond.copy(), fond.copy()
+    cv2.putText(face_a, "ORAMORPH 20 mg", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 1, 0, 2)
+    cv2.rectangle(face_b, (150, 170), (450, 230), 0, 2)                  # code-barres de l'autre face
+    for x in range(160, 440, 8):
+        cv2.line(face_b, (x, 175), (x, 225), 0, 3)
+    assert np.count_nonzero(dhash(face_a) != dhash(face_b)) > config.DISTANCE_DOUBLON
+    assert np.count_nonzero(dhash(face_a) != dhash(face_a.copy())) == 0

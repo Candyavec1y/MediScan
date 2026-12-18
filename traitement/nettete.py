@@ -32,8 +32,11 @@ def score_nettete(image: np.ndarray, taille: int = 1000, grille: int = 8) -> flo
     return float(sum(meilleures) / len(meilleures))
 
 
-def dhash(image: np.ndarray, taille: int = 8) -> np.ndarray:
-    """Empreinte perceptuelle (64 bits) : deux images presque identiques ont des empreintes proches."""
+def dhash(image: np.ndarray, taille: int = 16) -> np.ndarray:
+    """Empreinte perceptuelle (256 bits) : deux images presque identiques ont des empreintes proches.
+
+    16 x 16 et pas 8 x 8 : en 8 x 8, le fond (plaque, table) domine l'empreinte et deux
+    faces différentes d'un même flacon passaient pour des doublons."""
     gris = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
     petit = cv2.resize(gris, (taille + 1, taille), interpolation=cv2.INTER_AREA)
     return (petit[:, 1:] > petit[:, :-1]).flatten()

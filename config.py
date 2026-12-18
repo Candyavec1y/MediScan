@@ -43,7 +43,7 @@ CAPTURES_VIDES_FIN = 0          # fin de lot automatique après N paires vides d
 # --- Traitement -----------------------------------------------------------
 SEUIL_NETTETE = 150.0         # score de netteté (voir nettete.py) sous lequel l'image est floue. À CALER
                               # mesuré sur photos : nettes 600 à 12000, légèrement floues ~450, floues < 100
-DISTANCE_DOUBLON = 4          # distance de Hamming (dHash 64 bits) sous laquelle 2 images sont des doublons
+DISTANCE_DOUBLON = 10         # distance de Hamming (dHash 16x16 = 256 bits) sous laquelle 2 images sont des doublons
 LANGUE_OCR = "fr"
 TAILLE_MAX_OCR = 2000         # les images plus grandes sont réduites avant l'OCR (vitesse)
 MASSE_ORIENTATION = 40.0      # texte lu (caractères × confiance) pour fixer le sens de lecture d'un objet
